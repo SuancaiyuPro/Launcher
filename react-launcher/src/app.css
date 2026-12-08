@@ -1,0 +1,266 @@
+:root {
+  --lg-font-text: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --lg-font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-family: var(--lg-font-text);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { min-height: 100%; margin: 0; }
+body { background: #11182a; }
+
+.launcher-screen {
+  --page-margin: clamp(22px, 3.3vw, 38px);
+  --page-max: 1080px;
+  --page: #11182a;
+  --card: #1a2338;
+  --card-hover: #222e47;
+  --card-selected: #293754;
+  --edge: #384762;
+  --pick: #b9caff;
+  --icon-surface: #26334d;
+  --icon-ink: #c7d5ff;
+  --preset-muted: #bdc9de;
+  --bottom-tint: #392e58;
+  color: #f1f5ff;
+  background: radial-gradient(ellipse at 79% 100%, var(--bottom-tint), transparent 53%), var(--page);
+}
+
+.launcher-screen[data-theme="light"] {
+  --page: #edf1fa;
+  --card: #fbfcff;
+  --card-hover: #f4f7ff;
+  --card-selected: #e1eaff;
+  --edge: #c2cde4;
+  --pick: #516cba;
+  --icon-surface: #e8edf9;
+  --icon-ink: #354d99;
+  --preset-muted: #45536f;
+  --bottom-tint: #d8dff8;
+  color: #17213b;
+}
+
+.launcher-screen .lg-screen-scroll { scrollbar-width: thin; }
+.launcher-content { position: relative; width: min(100%, var(--page-max)); margin: 0 auto; padding: 0 var(--page-margin) 14px; }
+.coastal-scene {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 295px;
+  background:
+    linear-gradient(90deg, #0a142bdb, #0d17375c 57%, #0b143423),
+    url("/coastal-night.png") center 52% / cover no-repeat;
+  mask-image: linear-gradient(#000 51%, #000e 65%, #0005 87%, transparent 100%);
+  pointer-events: none;
+}
+
+.launcher-screen[data-theme="light"] .coastal-scene {
+  height: 247px;
+  mask-image: linear-gradient(#000 70%, #000b 83%, transparent 100%);
+}
+
+.hero { position: relative; min-height: 242px; padding-top: 80px; }
+.hero-tools { position: absolute; z-index: 1; inset: 19px 0 auto auto; }
+.hero-toolbar.lg-toolbar-group { min-height: 43px; padding: 4px; }
+.hero-toolbar .lg-button { min-height: 34px; padding-inline: 13px; }
+.hero-toolbar .lg-button svg { width: 17px; height: 17px; }
+.hero-heading { color: #f8faff; }
+.hero-heading .game-title {
+  margin: 0;
+  color: inherit;
+  font-family: var(--lg-font-display);
+  font-size: clamp(52px, 8.1vw, 76px);
+  font-weight: 760;
+  letter-spacing: -.072em;
+  line-height: .99;
+}
+.hero-heading .game-hardware { margin: 12px 0 0; color: #dbe4f9; font-size: 14px; line-height: 1.5; }
+.game-status { display: flex; align-items: start; gap: 8px; width: fit-content; max-width: 100%; margin-top: 9px; color: #e6eeff; }
+.game-status .lg-text { color: inherit; overflow-wrap: anywhere; }
+.game-status[data-tone="ready"] { color: #b8f5d9; }
+.game-status[data-tone="error"] { color: #ffd0cc; }
+.status-dot { flex: 0 0 6px; height: 6px; margin-top: 6px; border-radius: 100%; background: currentColor; }
+.game-status[data-tone="working"] .status-dot { box-shadow: 0 0 10px currentColor; }
+
+.preset-grid.lg-radio-group[data-orientation="horizontal"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.preset-grid .lg-radio-legend { margin-bottom: 11px; color: inherit; font-size: 16px; font-weight: 650; }
+.preset-grid .lg-radio {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  min-height: 75px;
+  padding: 12px 15px;
+  border: 1px solid var(--edge);
+  border-radius: 17px;
+  background: var(--card);
+  color: inherit;
+  transition: border-color 140ms, background-color 140ms;
+}
+.preset-grid .lg-radio:hover { background: var(--card-hover); }
+.preset-grid .lg-radio[data-state="on"] { border-color: var(--pick); background: var(--card-selected); }
+.preset-grid .lg-radio:has(input:focus-visible) { outline: 2px solid var(--pick); outline-offset: 2px; }
+.preset-grid .lg-radio-dot { flex: 0 0 auto; }
+.preset-grid .lg-radio[data-state="on"] .lg-radio-dot { background: var(--pick); border-color: var(--pick); }
+.preset-grid .lg-radio[data-state="on"] .lg-radio-dot::after { background: var(--card); }
+.preset-option { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.preset-icon {
+  display: grid;
+  flex: 0 0 41px;
+  width: 41px;
+  height: 41px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--icon-surface);
+  color: var(--icon-ink);
+}
+.preset-copy { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.preset-copy .lg-text { overflow-wrap: anywhere; }
+.preset-copy .lg-text:last-child { color: var(--preset-muted); }
+
+.directory { margin-top: 18px; }
+.directory-field.lg-field { gap: 8px; }
+.directory-field .lg-field-label { color: inherit; font-size: 16px; font-weight: 650; }
+.directory-field .lg-field-box { min-height: 48px; padding-inline: 14px 6px; border: 1px solid var(--edge); border-radius: 14px; background: var(--card); }
+.directory-field .lg-field-leading { color: var(--icon-ink); }
+.directory-field .lg-field-input { padding-inline: 2px; font-size: 15px; }
+.directory-field .lg-button { min-width: 91px; min-height: 34px; }
+.directory p[role="alert"] { margin: 9px 0 0; }
+
+.launcher-screen .lg-screen-bar[data-edge="bottom"] { padding: 9px var(--page-margin) 19px; }
+.dock-position { max-width: calc(var(--page-max) - 2 * var(--page-margin)); margin: 0 auto; }
+.launch-toolbar.lg-toolbar { width: fit-content; max-width: 100%; margin-inline: auto; }
+.launch-dock.lg-toolbar-group { padding: 9px 10px 9px 19px; }
+.launch-dock.lg-toolbar-group > .lg-content { gap: 10px; }
+.launch-dock .lg-toolbar-spacer { min-width: 0; }
+.output { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; gap: 3px; }
+.output .lg-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.launch-action.lg-button { min-width: 143px; min-height: 44px; font-weight: 650; }
+.launch-action.lg-button[data-variant="glassProminent"] { --lg-accent: #bfccff; --lg-accent-contrast: #141a39; }
+
+.settings-dialog.lg-dialog {
+  --dialog-inset: clamp(14px, 3dvh, 22px);
+  flex-direction: column;
+  width: 576px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: clip;
+  scrollbar-gutter: auto;
+}
+.settings-dialog.lg-dialog[open] { display: flex; }
+.settings-dialog > .lg-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: var(--dialog-inset) calc(var(--dialog-inset) - 4px);
+}
+.settings-dialog > .lg-content > :is(.lg-overlay-title, .lg-overlay-description) {
+  flex-shrink: 0;
+  margin-inline: var(--dialog-inset);
+}
+.settings-dialog > .lg-content > .lg-overlay-description { margin-bottom: 10px; }
+.settings-dialog > .lg-content > .lg-dialog-body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  margin-top: 0;
+  padding: 4px calc(var(--dialog-inset) - 4px) 4px var(--dialog-inset);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 49%, transparent) transparent;
+  scrollbar-gutter: stable;
+}
+.settings-section .lg-groupbox-title { padding-inline: 4px; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; min-height: 45px; gap: 12px; padding: 7px 12px; }
+.setting-row + .setting-row { border-top: 1px solid var(--lg-separator); }
+.setting-copy { display: grid; gap: 3px; }
+.setting-row .lg-switch { flex-shrink: 0; }
+.runtime-tools { display: flex; flex-wrap: wrap; gap: 7px; padding: 7px; }
+.runtime-tools .lg-button { flex: 1 1 auto; }
+.runtime-tools .lg-button svg { width: 17px; height: 17px; }
+.runtime-advanced { padding-top: 0; }
+.runtime-feedback { margin: 4px 11px 10px; overflow-wrap: anywhere; }
+.install-feedback { display: grid; gap: 6px; }
+.install-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.install-summary .lg-button { flex: 0 0 auto; }
+.install-copy { display: grid; flex: 1 1 160px; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.install-inline { width: min(100%, 350px); margin: 6px 0 9px; }
+.install-inline .install-copy .lg-text { color: #e6eeff; }
+.install-inline[data-state="failed"] .install-copy .lg-text[role="status"] { color: #ffd0cc; }
+.storage-details { display: grid; gap: 8px; padding: 10px 11px; }
+.storage-sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 7px 10px; margin: 0; }
+.storage-sizes dt, .storage-sizes dd { margin: 0; }
+.storage-sizes dd { margin-top: 3px; }
+.storage-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.storage-actions .lg-button svg { width: 17px; height: 17px; }
+.backup-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.backup-list.lg-radio-group { max-height: min(34vh, 264px); overflow: auto; padding: 4px; }
+.backup-list .lg-radio { min-height: 46px; padding: 5px; }
+.backup-list .lg-radio-description { overflow-wrap: anywhere; }
+.settings-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
+.settings-footer .lg-button { min-width: 83px; }
+.input-settings, .key-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 8px 11px; }
+.key-toolbar { justify-content: space-between; padding-inline: 0; }
+.video-row { padding: 9px 12px 6px; }
+.video-row + .video-row, .binding-row + .binding-row { border-top: 1px solid var(--lg-separator); }
+.video-label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.video-row .lg-slider { margin-top: 4px; }
+.slider-labels { display: flex; justify-content: space-between; color: var(--lg-label-secondary); font-size: 11px; }
+.video-unavailable { padding: 6px 12px; }
+.key-list { display: grid; gap: 12px; overflow: auto; max-height: min(49dvh, 370px); padding: 3px 5px 3px 2px; }
+.key-list[hidden] { display: none; }
+.binding-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 9px; }
+.binding-row .lg-button { min-width: 76px; }
+.key-capture { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 5px; }
+.key-capture p { flex: 0 0 100%; margin: 0 0 4px; }
+.key-capture .capture-target { margin-right: auto; }
+
+@media (max-width: 755px) {
+  .hero { min-height: 225px; padding-top: 70px; }
+  .launcher-screen[data-theme="light"] .coastal-scene { height: 232px; }
+  .preset-grid .lg-radio { padding-inline: 12px; }
+  .preset-option { gap: 9px; }
+  .preset-icon { width: 35px; height: 35px; flex-basis: 35px; }
+}
+
+@media (max-height: 585px) {
+  .launcher-content { padding-bottom: 5px; }
+  .hero { min-height: 183px; padding-top: 58px; }
+  .hero-tools { inset-block-start: 12px; }
+  .hero-heading .game-title { font-size: clamp(45px, 7vw, 61px); }
+  .hero-heading .game-hardware, .game-status { margin-top: 7px; }
+  .launcher-screen[data-theme="light"] .coastal-scene {
+    height: 185px;
+    mask-image: linear-gradient(#000 78%, #000e 88%, transparent 100%);
+  }
+  .preset-grid.lg-radio-group[data-orientation="horizontal"] { gap: 7px; }
+  .preset-grid .lg-radio-legend { margin-bottom: 8px; }
+  .preset-grid .lg-radio { min-height: 60px; padding-block: 8px; }
+  .directory { margin-top: 12px; }
+  .directory-field .lg-field-box { min-height: 42px; }
+  .launcher-screen .lg-screen-bar[data-edge="bottom"] { padding-block: 6px 11px; }
+}
+
+@media (max-width: 600px) {
+  .preset-grid.lg-radio-group[data-orientation="horizontal"] { grid-template-columns: minmax(0, 1fr); }
+  .output .lg-text { white-space: normal; }
+  .launch-action.lg-button { min-width: 109px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preset-grid .lg-radio { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .coastal-scene { display: none; }
+  .launcher-screen, .hero-heading, .hero-heading .game-hardware, .game-status { color: CanvasText; background: Canvas; }
+  .preset-grid .lg-radio, .directory-field .lg-field-box { border-color: ButtonText; }
+  .preset-grid .lg-radio[data-state="on"] { border-color: Highlight; }
+  .preset-grid .lg-radio[data-state="on"] .lg-radio-dot, .preset-grid .lg-radio[data-state="on"] .lg-radio-dot::after {
+    forced-color-adjust: auto;
+    background: Highlight;
+  }
+  .preset-grid .lg-radio[data-state="on"] .lg-radio-dot::after { background: HighlightText; }
+}

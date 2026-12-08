@@ -1,0 +1,15 @@
+.build/
+node_modules/
+dist/
+react-launcher-build/
+release-launcher-build/
+GTA6-4060-Launcher/
+LarpRuntime*/
+*.exe
+*.dll
+*.nupkg
+*.zip
+*.log
+*.pfx
+*.p12
+.env*
