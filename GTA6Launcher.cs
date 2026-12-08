@@ -139,11 +139,7 @@ namespace Gta6LaptopLauncher
 
         internal static string FindStreamline(string runtime)
         {
-            if (runtime == null) return null;
-
-            var directory = Path.Combine(runtime, @"bin\streamline");
-            var modules = new[] { "sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll", "nvngx_dlssg.dll" };
-            return modules.All(module => File.Exists(Path.Combine(directory, module))) ? directory : null;
+            return StreamlineRuntime.Find(runtime);
         }
 
         internal static async Task InstallRuntime(string localZip, string stateDirectory = null,

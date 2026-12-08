@@ -52,6 +52,17 @@ internal static class LauncherCheck
                 Console.WriteLine("Verified " + version.Tag + " in a fresh profile.");
                 return 0;
             }
+            if (args[0] == "--check-neural-runtime")
+            {
+                NeuralRendering.Verify(args[1]);
+                var folder = Launcher.FindStreamline(args[1]);
+                var module = LoadLibraryEx(Path.Combine(folder, "sl.interposer.dll"), IntPtr.Zero, 0x00001100);
+                Require(module != IntPtr.Zero, "Native Streamline load: " + Marshal.GetLastWin32Error());
+                try { Require(GetProcAddress(module, "slInit") != IntPtr.Zero, "Streamline slInit export"); }
+                finally { FreeLibrary(module); }
+                Console.WriteLine("Verified the full experimental runtime and loaded its native Streamline interposer.");
+                return 0;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             LauncherWebDependencies.ConfigureLoader();
@@ -175,14 +186,14 @@ internal static class LauncherCheck
             await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('.runtime-tools button')).find(x=>x.textContent.trim()==='下载并安装 DLSS 5').click()");
             await WaitFor(web, "document.querySelector('.settings-dialog .install-feedback[data-state=cancelled] button') !== null",
                 "The download can be cancelled from Settings", 100000);
-            var partial = Path.Combine(state, ComponentDownloads.FolderName, Launcher.ArchiveName + ".part");
+            var partial = Path.Combine(state, ComponentDownloads.FolderName, LarpVersions.Catalog.ExperimentBase.FileName + ".part");
             Require(File.Exists(partial) && new FileInfo(partial).Length > 0 && Launcher.FindRuntime(state) == null,
                 "Cancel retains downloaded bytes without treating the partial Larp archive as installed");
             await web.ExecuteScriptAsync("document.querySelector('.settings-dialog .install-feedback[data-state=cancelled] button').click()");
             await WaitFor(web, "document.querySelector('.settings-dialog [role=status]') && " +
                 "Array.from(document.querySelectorAll('.settings-dialog [role=status]')).some(x=>x.textContent.includes('实验组件已就绪')) || " +
                 "document.querySelector('.runtime-feedback')?.textContent.includes('安装未完成')",
-                "One click prepares Larp and the complete DLSS 5 environment", 185000);
+                "One click prepares Larp and the complete DLSS 5 environment", 360000);
             var feedback = await web.ExecuteScriptAsync("document.querySelector('.runtime-feedback')?.textContent");
             Require(await web.ExecuteScriptAsync("!document.querySelector('input[name=neural]').disabled && !document.querySelector('input[name=neural]').checked") == "true",
                 "The installed mode is available and still opt-in. " + feedback);
@@ -190,6 +201,11 @@ internal static class LauncherCheck
         Require(NeuralRendering.AddonsPresent(state), "Verified add-ons are cached next to launcher data");
         var experiment = NeuralRendering.InstalledRunner(state);
         NeuralRendering.Verify(experiment);
+        var streamline = Launcher.FindStreamline(experiment);
+        Require(streamline != null, "Experimental installation includes all Streamline frame generation modules");
+        var launch = Launcher.BuildLaunch(experiment, Launcher.DefaultGame, LaunchPreset.Performance, true, true, false, true, state);
+        Require(launch.EnvironmentVariables["LARP_FG_BACKEND"] == "streamline" &&
+            launch.EnvironmentVariables["LARP_STREAMLINE_DIR"] == streamline, "Experimental launch uses its own Streamline directory");
         var runtime = Launcher.FindRuntime(state);
         Require(runtime != null && !NeuralRendering.IsPresent(runtime), "The ordinary runtime is isolated from the installed add-ons");
         Require(File.Exists(Path.Combine(experiment, "bin", "vcruntime140.dll")) &&
@@ -198,19 +214,25 @@ internal static class LauncherCheck
         Require(!Directory.EnumerateDirectories(Path.Combine(state, "DLSS5"), "download-*").Any(), "Temporary archives are cleaned after download");
         var existing = Path.Combine(experiment, "bin", "ReShade.ini");
         File.WriteAllText(existing, "[Uplift]\r\nResolutionMode=2");
+        var nr = Path.Combine(experiment, "bin", "GITC-Uplift", "nvngx_dlssnr.dll");
+        var previousWrite = File.GetLastWriteTimeUtc(nr);
+        File.Delete(Path.Combine(streamline, "sl.pcl.dll"));
         InBrowser(state, async (form, web) =>
         {
             await web.ExecuteScriptAsync("document.getElementById('settings-button').click()");
             await WaitFor(web, "document.querySelector('.settings-dialog[open]') != null", "Settings opens after restarting");
-            await WaitFor(web, "!document.querySelector('input[name=neural]').disabled && !document.querySelector('input[name=neural]').checked",
-                "The managed runtime is discovered and still opt-in after reopening");
-            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('.runtime-tools button')).find(x=>x.textContent.trim()==='检查 DLSS 5 组件').click()");
-            await WaitFor(web, "document.querySelector('.runtime-feedback')?.textContent.includes('实验组件已就绪')", "A second click verifies the existing runtime", 20000);
+            await WaitFor(web, "document.querySelector('input[name=neural]').disabled && document.querySelector('.runtime-tools').textContent.includes('修复 DLSS 5 组件')",
+                "The managed runtime reports its missing frame generation module");
+            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('.runtime-tools button')).find(x=>x.textContent.trim()==='修复 DLSS 5 组件').click()");
+            await WaitFor(web, "document.querySelector('.runtime-feedback')?.textContent.includes('实验组件已就绪')",
+                "Repair restores the missing component in the existing runtime", 240000);
             await web.ExecuteScriptAsync("document.querySelector('input[name=neural]').click()");
             await WaitFor(web, "document.querySelector('input[name=neural]').checked", "The experimental mode can be enabled after installation");
         });
-        Require(File.ReadAllText(existing).Contains("ResolutionMode=2"), "Rechecking keeps the selected rendering configuration");
-        Console.WriteLine("Verified cancellation, retry and Larp, Uplift, ReShade and DLSS NR installation from an empty profile, plus cold reopen.");
+        NeuralRendering.Verify(experiment);
+        Require(File.ReadAllText(existing).Contains("ResolutionMode=2") && File.GetLastWriteTimeUtc(nr) == previousWrite,
+            "Repair keeps the selected rendering configuration and does not reinstall the verified NR library");
+        Console.WriteLine("Verified cancellation, retry, fresh DLSS 5 installation with Streamline, and in-place repair.");
     }
 
     private sealed class TestDownload : HttpMessageHandler

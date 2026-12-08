@@ -57,6 +57,7 @@ type State = {
   overlay: boolean;
   neural: boolean;
   neuralReady: boolean;
+  neuralRepair: boolean;
   neuralAddons: boolean;
   installation: Installation | null;
   storage: Storage | null;
@@ -541,7 +542,8 @@ function SettingsDialog({ state, open, onOpenChange, openKeys }: { state: State;
     { key: 'overlay', label: '启动时显示性能面板（F9）' },
     { key: 'neural', label: 'DLSS 5 神经渲染（实验）', disabled: !state.neural && !state.neuralReady,
       detail: state.neuralReady ? '初始工作分辨率 50% · Home 调整 · F8 临时切换'
-        : '可在下方一键安装。需要 NVIDIA RTX 显卡和兼容的驱动。' },
+        : state.neuralRepair ? '已有运行目录缺少文件，请先修复组件。'
+          : '可在下方一键安装。需要 NVIDIA RTX 显卡和兼容的驱动。' },
   ];
 
   return (
@@ -575,7 +577,8 @@ function SettingsDialog({ state, open, onOpenChange, openKeys }: { state: State;
           <GlassButton variant="gray" icon={<Icon name="download" />} disabled={state.busy || !(state.needsRuntime || state.runtimeUpdate)}
             onClick={() => send('download')}>{state.needsRuntime ? '下载 Larp 组件' : state.runtimeUpdate ? '更新 Larp ' + state.latestRuntime : 'Larp 已就绪'}</GlassButton>
           <GlassButton variant="gray" icon={<Icon name="download" />} disabled={state.busy}
-            onClick={() => send('neural-download')}>{state.neuralReady ? '检查 DLSS 5 组件' : '下载并安装 DLSS 5'}</GlassButton>
+            onClick={() => send('neural-download')}>{state.neuralReady ? '检查 DLSS 5 组件' :
+              state.neuralRepair ? '修复 DLSS 5 组件' : '下载并安装 DLSS 5'}</GlassButton>
         </div>
         {showInstallation ? <InstallationFeedback state={state} /> :
           (state.busy || state.statusTone === 'error' || state.status?.includes('实验组件已就绪')) && <Text as="p" className="runtime-feedback" variant="footnote"

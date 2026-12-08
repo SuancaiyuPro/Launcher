@@ -50,7 +50,7 @@ foreach ($file in @('index.html', 'app.js', 'app.css', 'coastal-night.png', 'lic
 if ($Channel) {
     $settings += '/define:CHANNEL_RELEASE'
 }
-$sources = @('GTA6Launcher.cs', 'LarpVersions.cs', 'LauncherData.cs', 'PortableStorage.cs', 'ComponentDownloads.cs', 'LauncherPreferences.cs', 'VideoOptions.cs', 'KeyboardBindings.cs', 'SaveBackups.cs', 'NeuralRendering.cs', 'GameExit.cs',
+$sources = @('GTA6Launcher.cs', 'LarpVersions.cs', 'LauncherData.cs', 'PortableStorage.cs', 'ComponentDownloads.cs', 'LauncherPreferences.cs', 'VideoOptions.cs', 'KeyboardBindings.cs', 'SaveBackups.cs', 'NeuralRendering.cs', 'StreamlineRuntime.cs', 'GameExit.cs',
     'LauncherSession.cs', 'LauncherWebHost.cs') | ForEach-Object { Join-Path $work $_ }
 $exe = if ($BuildDirectory) { 'Xbox-Compatibility-Launcher.exe' } else { 'GTA6-4060-Launcher.exe' }
 & $compiler @settings /target:winexe "/out:$stage\$exe" @sources

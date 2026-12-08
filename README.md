@@ -10,6 +10,8 @@ Windows 上的桌面启动器，用于配置和运行 Xbox 兼容层 [LarpCity](
 
 启动器把配置、缓存、日志和存档备份保存在 EXE 旁的便携数据目录。可在「设置」打开它。组件更新后首次启动可能需要重新编译着色器。
 
+在「设置 → 运行组件」可安装、检查或修复 DLSS 5 神经渲染实验组件。安装会校验神经渲染运行库、基础 DLSS、Uplift、ReShade 和 NVIDIA Streamline。缺少 Streamline 时会单独下载官方 SDK（约 263 MiB），提取需要的帧生成模块。
+
 ## 从源码构建
 
 在 Windows 上使用 PowerShell 7、Node.js 24 和 pnpm 11.25.0。界面依赖由锁文件固定，WebView2 SDK 和微软引导程序从官方地址下载并校验。构建需要 .NET Framework 4.x 自带的 x64 C# 编译器。

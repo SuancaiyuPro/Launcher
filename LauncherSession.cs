@@ -36,7 +36,10 @@ namespace Gta6LaptopLauncher
             {
                 if (!String.IsNullOrEmpty(preferences.NeuralDirectory)) return preferences.NeuralDirectory;
                 var managed = NeuralRendering.InstalledRunner(stateDirectory);
-                return NeuralRendering.IsPresent(managed) ? managed : NeuralRendering.PortableRunner;
+                var portable = NeuralRendering.PortableRunner;
+                if (NeuralRendering.IsPresent(managed)) return managed;
+                if (NeuralRendering.IsPresent(portable)) return portable;
+                return NeuralRendering.HasRunner(managed) ? managed : portable;
             }
         }
         private bool forcedExit, exitPending;
@@ -167,6 +170,7 @@ namespace Gta6LaptopLauncher
                     if (!busy && (installationState == "failed" || installationState == "cancelled"))
                     {
                         if (installationJob == "neural") await DownloadNeural();
+                        else if (installationJob == "neural-import") await ChooseNeuralLibrary();
                         else if (runtimeVersion != LarpVersions.Catalog.Latest)
                         {
                             if (installationJob == "import") await ImportZip();
@@ -539,14 +543,7 @@ namespace Gta6LaptopLauncher
                     cancellation.ThrowIfCancellationRequested();
                     if (NeuralRendering.IsVerified(selected)) return selected;
                     if (NeuralRendering.IsVerified(installedByLauncher)) return installedByLauncher;
-                    var version = LarpVersions.Catalog.ExperimentBase;
-                    var stock = Launcher.FindRuntime(stateDirectory, version);
-                    if (stock == null)
-                    {
-                        await Launcher.InstallRuntime(null, stateDirectory, progress, cancellation, version).ConfigureAwait(false);
-                        stock = Launcher.FindRuntime(stateDirectory, version);
-                    }
-                    return await NeuralRendering.InstallOnline(stateDirectory, stock, progress, cancellation).ConfigureAwait(false);
+                    return await NeuralRendering.InstallOnline(stateDirectory, selected, progress, cancellation).ConfigureAwait(false);
                 });
                 if (installed.Equals(installedByLauncher, StringComparison.OrdinalIgnoreCase))
                 {
@@ -574,32 +571,13 @@ namespace Gta6LaptopLauncher
                 SetStatus("退出游戏后即可安装 DLSS 5 实验组件。", "error");
                 return;
             }
-            busy = true;
-            SetStatus("正在校验 NVIDIA 运行库并组装 DLSS 5 实验组件…", "working");
-            string failure = null;
-            try
-            {
-                await Task.Run(async () =>
+            await RunInstallation("neural-import", "正在校验 NVIDIA 运行库并组装 DLSS 5 实验组件…", "DLSS 5",
+                "DLSS 5 实验组件已就绪，可在设置中开启。", async (progress, cancellation) =>
                 {
-                    var version = LarpVersions.Catalog.ExperimentBase;
-                    var stock = Launcher.FindRuntime(stateDirectory, version);
-                    if (stock == null)
-                    {
-                        await Launcher.InstallRuntime(null, stateDirectory, version: version).ConfigureAwait(false);
-                        stock = Launcher.FindRuntime(stateDirectory, version);
-                    }
-                    NeuralRendering.InstallWithLibrary(stateDirectory, stock, library);
+                    await Task.Run(() => NeuralRendering.ImportLibrary(stateDirectory, library, progress, cancellation));
+                    preferences.NeuralDirectory = "";
+                    SavePreferences();
                 });
-                preferences.NeuralDirectory = "";
-            }
-            catch (Exception error) { failure = error.Message; }
-            finally { busy = false; RefreshState(); }
-            if (failure != null) SetStatus("DLSS 5 安装未完成。" + failure, "error");
-            else
-            {
-                SavePreferences();
-                SetStatus("DLSS 5 实验组件已就绪，可在设置中开启。", "neutral");
-            }
         }
 
         private static bool GameIsRunning()
@@ -626,7 +604,7 @@ namespace Gta6LaptopLauncher
             try
             {
                 if (neural && !NeuralRendering.IsPresent(selectedRuntime))
-                    throw new InvalidOperationException("找不到 DLSS 5 实验组件。可在「设置」关闭实验模式。");
+                    throw new InvalidOperationException("DLSS 5 实验组件不完整。请在「设置 → 运行组件」重新检查并修复。");
                 if (Launcher.GameIssue(game) != null || !Launcher.IsRuntime(selectedRuntime))
                     throw new InvalidOperationException("游戏或 Larp 文件已变化，请重新检查目录。");
                 if (neural) await Task.Run(() => NeuralRendering.Prepare(selectedRuntime, stateDirectory));

@@ -355,6 +355,8 @@ namespace Gta6LaptopLauncher
                 overlay = preferences.PerformanceOverlay,
                 neural = preferences.NeuralRendering,
                 neuralReady,
+                neuralRepair = !neuralReady && (NeuralRendering.HasRunner(neuralRuntime) ||
+                    NeuralRendering.HasRunner(NeuralRendering.InstalledRunner(stateDirectory))),
                 neuralAddons = NeuralRendering.AddonsPresent(stateDirectory),
                 installation = installationProgress == null ? null : new
                 {

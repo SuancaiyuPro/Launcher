@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 
 namespace Gta6LaptopLauncher
 {
@@ -14,6 +15,35 @@ namespace Gta6LaptopLauncher
         internal static void CopyDirectory(string source, string destination)
         {
             CopyTree(ExtendedPath(source), ExtendedPath(destination));
+        }
+
+        internal static void Extract(ZipArchive zip, string name, string output)
+        {
+            var entry = zip.GetEntry(name);
+            if (entry == null) throw new InvalidDataException("组件包缺少文件。" + name);
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
+            entry.ExtractToFile(output);
+        }
+
+        internal static void PublishDirectory(string source, string destination)
+        {
+            var previous = destination + ".previous-" + Guid.NewGuid().ToString("N");
+            var hadPrevious = Directory.Exists(destination);
+            if (hadPrevious) Directory.Move(destination, previous);
+            try { Directory.Move(source, destination); }
+            catch
+            {
+                if (hadPrevious && !Directory.Exists(destination)) Directory.Move(previous, destination);
+                throw;
+            }
+            if (hadPrevious) CleanStage(previous);
+        }
+
+        internal static void CleanStage(string path)
+        {
+            try { if (Directory.Exists(path)) Directory.Delete(path, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         private static string ExtendedPath(string path)

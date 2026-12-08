@@ -11,6 +11,7 @@ namespace Gta6LaptopLauncher
 {
     internal static class NeuralRendering
     {
+        private static string Bin(string runtime) { return Path.Combine(runtime, "bin"); }
         internal static readonly string PortableRunner = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LarpRuntime-DLSS5");
         private const string UpliftUrl = "https://github.com/ghostinthecamera/GITC-Uplift/releases/download/v2.1.0/GITC-Uplift-2.1.0.zip";
         private const string ReShadeUrl = "https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe";
@@ -34,6 +35,13 @@ namespace Gta6LaptopLauncher
             { NvidiaLibrary, "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED" },
             { @"reshade-shaders\Shaders\Uplift.fx", "488512E79AB257B67499BBA4351815CCF92F3EEF257A39A67CDDC9A43C8C7E43" },
             { @"reshade-shaders\Shaders\UpliftMask.fx", "98C3BFB871D67A6D1EC3A492305B21B45EF46A1667B87060DE1823E36BC0C2D2" }
+        };
+
+        private static readonly Dictionary<string, string> BaseDlss = new Dictionary<string, string>
+        {
+            { @"dlss\nvngx_dlss.dll", "D00B5B0AB29C3CA101B70C3A5ECB3A01B7EF33766A3383A28A18623083E6123E" },
+            { @"dlss\nvngx_dlssd.dll", "B49435AE346F227FEAFE7BBE937D88277EA0EE7323975EC06488F377FDB46CEE" },
+            { @"dlss\nvngx_dlssg.dll", "8D59D49B36410DD6B62FEF2503A5871D347415BD85D943FA0848563A95DD50C7" }
         };
 
         private static string Addons(string state) { return Path.Combine(state, "DLSS5", "addons-2.1.0"); }
@@ -64,29 +72,45 @@ namespace Gta6LaptopLauncher
             {
                 var setup = File.ReadAllBytes(reshade);
                 using (var zip = new ZipArchive(new MemoryStream(setup, ReShadeZipOffset, setup.Length - ReShadeZipOffset, false)))
-                    Extract(zip, "ReShade64.dll", Path.Combine(payload, "dxgi.dll"));
+                    LauncherData.Extract(zip, "ReShade64.dll", Path.Combine(payload, "dxgi.dll"));
                 using (var zip = ZipFile.OpenRead(uplift))
                 {
-                    Extract(zip, "Addons/gitc-uplift.addon64", Path.Combine(payload, "gitc-uplift.addon64"));
-                    Extract(zip, "Addons/gitc-uplift-helper64.exe", Path.Combine(payload, "gitc-uplift-helper64.exe"));
-                    Extract(zip, "Shaders/Uplift.fx", Path.Combine(payload, @"reshade-shaders\Shaders\Uplift.fx"));
-                    Extract(zip, "Shaders/UpliftMask.fx", Path.Combine(payload, @"reshade-shaders\Shaders\UpliftMask.fx"));
-                    Extract(zip, "LICENSE", Path.Combine(payload, @"GITC-Uplift\LICENSE"));
-                    Extract(zip, "THIRD_PARTY_NOTICES.md", Path.Combine(payload, @"GITC-Uplift\THIRD_PARTY_NOTICES.md"));
+                    LauncherData.Extract(zip, "Addons/gitc-uplift.addon64", Path.Combine(payload, "gitc-uplift.addon64"));
+                    LauncherData.Extract(zip, "Addons/gitc-uplift-helper64.exe", Path.Combine(payload, "gitc-uplift-helper64.exe"));
+                    LauncherData.Extract(zip, "Shaders/Uplift.fx", Path.Combine(payload, @"reshade-shaders\Shaders\Uplift.fx"));
+                    LauncherData.Extract(zip, "Shaders/UpliftMask.fx", Path.Combine(payload, @"reshade-shaders\Shaders\UpliftMask.fx"));
+                    LauncherData.Extract(zip, "LICENSE", Path.Combine(payload, @"GITC-Uplift\LICENSE"));
+                    LauncherData.Extract(zip, "THIRD_PARTY_NOTICES.md", Path.Combine(payload, @"GITC-Uplift\THIRD_PARTY_NOTICES.md"));
                 }
-                VerifyFiles(payload, false);
+                VerifyFiles(payload, RequiredFiles.Where(file => file.Key != NvidiaLibrary));
                 cancellation.ThrowIfCancellationRequested();
-                PublishDirectory(payload, cache);
+                LauncherData.PublishDirectory(payload, cache);
                 ComponentDownloads.Discard(uplift);
                 ComponentDownloads.Discard(reshade);
             }
-            finally { CleanStage(stage); }
+            finally { LauncherData.CleanStage(stage); }
         }
 
-        internal static async Task<string> InstallOnline(string state, string baseRuntime,
+        internal static async Task<string> InstallOnline(string state, string previousRuntime,
             IProgress<ComponentProgress> progress, CancellationToken cancellation)
         {
+            var destination = InstalledRunner(state);
+            if (IsVerified(destination, false))
+            {
+                var stock = Launcher.FindRuntime(state, LarpVersions.Catalog.ExperimentBase);
+                await StreamlineRuntime.Install(state, destination, stock, progress, cancellation).ConfigureAwait(false);
+                return destination;
+            }
+
+            var baseRuntime = await EnsureBase(state, progress, cancellation).ConfigureAwait(false);
             await DownloadAddons(state, progress, cancellation).ConfigureAwait(false);
+            foreach (var runtime in new[] { destination, previousRuntime }.Where(path => !String.IsNullOrEmpty(path)).Distinct())
+            {
+                var installedLibrary = Path.Combine(Bin(runtime), NvidiaLibrary);
+                if (File.Exists(installedLibrary) && Launcher.Sha256(installedLibrary) == RequiredFiles[NvidiaLibrary])
+                    return await InstallWithLibrary(state, baseRuntime, installedLibrary, progress, cancellation).ConfigureAwait(false);
+            }
+
             var archive = await ComponentDownloads.Get(state, CommunityRuntime, progress, cancellation).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
             var stage = Directory.CreateDirectory(Path.Combine(state, "DLSS5", "download-" + Guid.NewGuid().ToString("N"))).FullName;
@@ -95,26 +119,54 @@ namespace Gta6LaptopLauncher
                 ComponentDownloads.Report(progress, "正在解包 DLSS NR 运行库…");
                 var library = Path.Combine(stage, "nvngx_dlssnr.dll");
                 using (var zip = ZipFile.OpenRead(archive))
-                    Extract(zip, "nvngx_dlssnr.dll", library);
+                    LauncherData.Extract(zip, "nvngx_dlssnr.dll", library);
                 ComponentDownloads.Report(progress, "正在校验并安装 DLSS 5 实验组件…");
-                var installed = InstallWithLibrary(state, baseRuntime, library, cancellation);
+                var installed = await InstallWithLibrary(state, baseRuntime, library, progress, cancellation).ConfigureAwait(false);
                 ComponentDownloads.Discard(archive);
                 return installed;
             }
-            finally { CleanStage(stage); }
+            finally { LauncherData.CleanStage(stage); }
         }
 
-        internal static string InstallWithLibrary(string state, string baseRuntime, string library,
-            CancellationToken cancellation = default(CancellationToken))
+        internal static async Task<string> ImportLibrary(string state, string library,
+            IProgress<ComponentProgress> progress, CancellationToken cancellation)
+        {
+            VerifyLibrary(library);
+            var stock = await EnsureBase(state, progress, cancellation).ConfigureAwait(false);
+            return await InstallWithLibrary(state, stock, library, progress, cancellation).ConfigureAwait(false);
+        }
+
+        private static async Task<string> EnsureBase(string state, IProgress<ComponentProgress> progress, CancellationToken cancellation)
+        {
+            var version = LarpVersions.Catalog.ExperimentBase;
+            var stock = Launcher.FindRuntime(state, version);
+            if (stock != null)
+            {
+                try
+                {
+                    VerifyFiles(Bin(stock), BaseDlss);
+                    return stock;
+                }
+                catch (InvalidDataException)
+                {
+                    ComponentDownloads.Report(progress, "正在修复基础 DLSS 组件…");
+                }
+            }
+            await Launcher.InstallRuntime(null, state, progress, cancellation, version).ConfigureAwait(false);
+            return Path.Combine(state, version.FolderName);
+        }
+
+        private static async Task<string> InstallWithLibrary(string state, string baseRuntime, string library,
+            IProgress<ComponentProgress> progress, CancellationToken cancellation)
         {
             cancellation.ThrowIfCancellationRequested();
-            if (Launcher.Sha256(library) != RequiredFiles[NvidiaLibrary])
-                throw new InvalidDataException("此 NVIDIA 运行库与当前支持的实验版本不匹配。");
+            VerifyLibrary(library);
             if (Launcher.RuntimeVersion(baseRuntime) != LarpVersions.Catalog.ExperimentBase)
                 throw new InvalidDataException("请先下载 Larp 运行组件。");
 
             var addons = Addons(state);
-            VerifyFiles(addons, false);
+            VerifyFiles(addons, RequiredFiles.Where(file => file.Key != NvidiaLibrary));
+            VerifyFiles(Bin(baseRuntime), BaseDlss);
             var parent = Path.GetDirectoryName(addons);
             var destination = InstalledRunner(state);
             var stage = Path.Combine(parent, "install-" + Guid.NewGuid().ToString("N"));
@@ -128,7 +180,7 @@ namespace Gta6LaptopLauncher
                     var file = Path.Combine(stock, name);
                     if (File.Exists(file)) File.Copy(file, Path.Combine(bin, name));
                 }
-                foreach (var name in new[] { "D3D12", "dlss", "fsr", "shader-replace", "streamline" })
+                foreach (var name in new[] { "D3D12", "dlss", "fsr", "shader-replace" })
                 {
                     cancellation.ThrowIfCancellationRequested();
                     var directory = Path.Combine(stock, name);
@@ -145,53 +197,42 @@ namespace Gta6LaptopLauncher
                 var previous = Path.Combine(destination, "bin");
                 foreach (var name in new[] { "ReShade.ini", "Uplift.ini" })
                     if (File.Exists(Path.Combine(previous, name))) File.Copy(Path.Combine(previous, name), Path.Combine(bin, name));
+                await StreamlineRuntime.Install(state, payload, baseRuntime, progress, cancellation).ConfigureAwait(false);
                 Verify(payload);
                 cancellation.ThrowIfCancellationRequested();
-                PublishDirectory(payload, destination);
+                LauncherData.PublishDirectory(payload, destination);
                 return destination;
             }
-            finally { CleanStage(stage); }
+            finally { LauncherData.CleanStage(stage); }
         }
 
-        private static void Extract(ZipArchive zip, string name, string output)
+        private static void VerifyLibrary(string library)
         {
-            var entry = zip.GetEntry(name);
-            if (entry == null) throw new InvalidDataException("插件包缺少文件。" + name);
-            Directory.CreateDirectory(Path.GetDirectoryName(output));
-            entry.ExtractToFile(output);
-        }
-
-        private static void PublishDirectory(string source, string destination)
-        {
-            var previous = destination + ".previous-" + Guid.NewGuid().ToString("N");
-            var hadPrevious = Directory.Exists(destination);
-            if (hadPrevious) Directory.Move(destination, previous);
-            try { Directory.Move(source, destination); }
-            catch
-            {
-                if (hadPrevious && !Directory.Exists(destination)) Directory.Move(previous, destination);
-                throw;
-            }
-            if (hadPrevious) CleanStage(previous);
-        }
-
-        private static void CleanStage(string path)
-        {
-            try { if (Directory.Exists(path)) Directory.Delete(path, true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            if (!File.Exists(library) || Launcher.Sha256(library) != RequiredFiles[NvidiaLibrary])
+                throw new InvalidDataException("此 NVIDIA 运行库与当前支持的实验版本不匹配。");
         }
 
         internal static bool IsPresent(string runtime)
         {
-            var bin = Path.Combine(runtime, "bin");
-            return File.Exists(Path.Combine(bin, "larp.exe")) && RequiredFiles.Keys.All(name => File.Exists(Path.Combine(bin, name)));
+            if (StreamlineRuntime.Find(runtime) == null) return false;
+            var bin = Bin(runtime);
+            return HasRunner(runtime) && RequiredFiles.Keys.Concat(BaseDlss.Keys).Select(name => new FileInfo(Path.Combine(bin, name)))
+                    .All(file => file.Exists && file.Length > 0);
         }
 
-        internal static bool IsVerified(string runtime)
+        internal static bool HasRunner(string runtime)
         {
-            if (!IsPresent(runtime)) return false;
-            try { Verify(runtime); return true; }
+            return !String.IsNullOrEmpty(runtime) && File.Exists(Path.Combine(Bin(runtime), "larp.exe"));
+        }
+
+        internal static bool IsVerified(string runtime, bool requireStreamline = true)
+        {
+            try
+            {
+                if (requireStreamline) Verify(runtime);
+                else VerifyCore(runtime);
+                return true;
+            }
             catch (InvalidDataException) { return false; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
@@ -209,16 +250,21 @@ namespace Gta6LaptopLauncher
 
         internal static void Verify(string runtime)
         {
-            if (Launcher.RuntimeVersion(runtime) != LarpVersions.Catalog.ExperimentBase)
-                throw new InvalidDataException("请选择完整的 LarpRuntime-DLSS5 文件夹。");
-            VerifyFiles(Path.Combine(runtime, "bin"), true);
+            VerifyCore(runtime);
+            StreamlineRuntime.Verify(runtime);
         }
 
-        private static void VerifyFiles(string bin, bool requireNvidia)
+        private static void VerifyCore(string runtime)
         {
-            foreach (var file in RequiredFiles)
+            if (Launcher.RuntimeVersion(runtime) != LarpVersions.Catalog.ExperimentBase)
+                throw new InvalidDataException("请选择完整的 LarpRuntime-DLSS5 文件夹。");
+            VerifyFiles(Bin(runtime), RequiredFiles.Concat(BaseDlss));
+        }
+
+        private static void VerifyFiles(string bin, IEnumerable<KeyValuePair<string, string>> files)
+        {
+            foreach (var file in files)
             {
-                if (!requireNvidia && file.Key == NvidiaLibrary) continue;
                 var path = Path.Combine(bin, file.Key);
                 if (!File.Exists(path) || Launcher.Sha256(path) != file.Value)
                     throw new InvalidDataException("DLSS 5 组件校验失败。" + Path.GetFileName(path));
