@@ -596,9 +596,10 @@ internal static class LauncherCheck
         await web.ExecuteScriptAsync("(() => { window.testPath = null; chrome.webview.addEventListener('message', function verify(event) {" +
             "if (event.data.path !== " + value + ") return; window.testPath = event.data.path;" +
             "chrome.webview.removeEventListener('message', verify); });" +
-            "const field = document.querySelector('#game-directory'); field.focus();" +
+            "const field = document.querySelector('#game-directory');" +
             "Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field," + value + ");" +
-            "field.dispatchEvent(new Event('input',{bubbles:true})); field.blur(); })()");
+            "field.dispatchEvent(new Event('input',{bubbles:true}));" +
+            "field.dispatchEvent(new FocusEvent('focusout',{bubbles:true})); })()");
         if (await web.ExecuteScriptAsync("window.testPath === " + value) != "true")
             await WaitFor(web, "window.testPath === " + value, "The native host acknowledges the edited directory");
     }
