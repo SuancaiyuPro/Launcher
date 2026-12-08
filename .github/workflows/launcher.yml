@@ -26,6 +26,7 @@ jobs:
         id: build
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           npm install --global pnpm@11.25.0
           Push-Location react-launcher
           try {
