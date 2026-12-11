@@ -118,7 +118,22 @@ internal static class LauncherCheck
             }
             if (args[0] == "--check-larp-update-ui")
             {
-                CheckLarpUpdateUi(args[1], args[2], args[3]);
+                CheckLarpUpdateUi(args[1], args[2], args[3], args.Length > 4 ? args[4] : LarpVersions.Catalog.Latest.Tag);
+                return 0;
+            }
+            if (args[0] == "--check-larp-status")
+            {
+                InBrowser(args[1], async (form, web) =>
+                {
+                    await web.ExecuteScriptAsync("document.getElementById('settings-button').click()");
+                    const string Button = "Array.from(document.querySelectorAll('.settings-dialog[open] button')).find(b => b.textContent.trim() === '检测更新' && !b.disabled)";
+                    await WaitFor(web, Button, "The startup check completes and Settings offers a manual check.", 22000);
+                    await web.ExecuteScriptAsync(Button + ".click()");
+                    var expected = new JavaScriptSerializer().Serialize(args[2]);
+                    await WaitFor(web, "Array.from(document.querySelectorAll('.settings-dialog[open] [role=status]')).some(" +
+                        "p => p.textContent.includes(" + expected + "))", "Settings reports the expected Larp status.", 22000);
+                });
+                Console.WriteLine("Verified the live Larp result in Settings: " + args[2]);
                 return 0;
             }
             if (args[0] == "--check-neural-download")
@@ -652,6 +667,12 @@ internal static class LauncherCheck
         Require(LarpVersions.ParseLatest(release(false, "sha256:invalid")) == null, "Invalid release digests are ignored.");
         var offer = LarpVersions.ParseLatest(release(false, "sha256:" + hash));
         Require(offer != null && offer.Tag == tag && offer.Archive.FileName == name, "The NVIDIA stable asset is selected.");
+        var html = "<clipboard-copy value=\"sha256:" + new string('f', 64) +
+            "\" aria-label=\"Copy to clipboard digest for larp-" + tag + "-amd-windows-amd-FULL.zip\">" +
+            "<clipboard-copy aria-label=\"Copy to clipboard digest for " + name + "\" value=\"sha256:" + hash + "\">";
+        Require(LarpVersions.FindPublicDigest(html, name) == hash, "The public page digest is matched to the NVIDIA archive.");
+        Require(LarpVersions.FindPublicDigest(html, "larp-" + tag + "-windows-FULL.zip") == null,
+            "A digest from a different archive is rejected.");
 
         var state = Path.Combine(scratch, "larp-update-state");
         Directory.CreateDirectory(Path.Combine(state, "data"));
@@ -695,13 +716,12 @@ internal static class LauncherCheck
         Console.WriteLine("Verified launcher release detection and version filtering.");
     }
 
-    private static void CheckLarpUpdateUi(string state, string oldArchive, string newArchive)
+    private static void CheckLarpUpdateUi(string state, string oldArchive, string newArchive, string expectedTag)
     {
         var older = LarpVersions.Catalog.Versions.Single(version => version.Tag == "v1.2.4");
         Launcher.InstallRuntime(oldArchive, state, version: older).GetAwaiter().GetResult();
-        var archive = LarpVersions.Catalog.Latest.FileName;
         var downloads = Directory.CreateDirectory(Path.Combine(state, ComponentDownloads.FolderName)).FullName;
-        File.Copy(newArchive, Path.Combine(downloads, archive));
+        File.Copy(newArchive, Path.Combine(downloads, Path.GetFileName(newArchive)));
         const string Offer = "Array.from(document.querySelectorAll('dialog[open] button')).some(b => b.textContent.trim() === '暂不更新')";
         InBrowser(state, async (form, web) =>
         {
@@ -715,10 +735,10 @@ internal static class LauncherCheck
             await WaitFor(web, Offer, "Restarting offers the update again.", 12000);
             await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('dialog[open] button')).find(b => b.textContent.trim() === '立即更新').click()");
             await WaitFor(web, "document.querySelector('.game-status')?.textContent.includes('Larp " +
-                LarpVersions.Catalog.Latest.Tag + " 已就绪。')", "Accepting the prompt installs the update.", 45000);
+                expectedTag + " 已就绪。')", "Accepting the prompt installs the update.", 45000);
         });
-        Require(Launcher.RuntimeVersion(Launcher.FindRuntime(state), state) == LarpVersions.Catalog.Latest,
-            "Launch resolves to the updated runtime.");
+        var installed = Launcher.RuntimeVersion(Launcher.FindRuntime(state), state);
+        Require(installed != null && installed.Tag == expectedTag, "Launch resolves to the updated runtime.");
         Console.WriteLine("Verified the actual WebView2 prompt, postponement, and installation from the prompt.");
     }
 

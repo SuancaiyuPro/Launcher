@@ -1,7 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 namespace Gta6LaptopLauncher
@@ -36,6 +40,12 @@ namespace Gta6LaptopLauncher
         internal LarpVersion Latest { get { return Versions.Single(version => version.Tag == Stable); } }
         internal LarpVersion ExperimentBase { get { return Versions.Single(version => version.Tag == Experimental); } }
 
+        internal static async Task<LarpVersion> TryGetLatest()
+        {
+            var release = ParseLatest(await GitHubRelease.TryGetLatest(Repo).ConfigureAwait(false));
+            return release ?? await ReadPublicLatest().ConfigureAwait(false);
+        }
+
         internal static LarpVersion ParseLatest(GitHubRelease release)
         {
             if (release == null || release.draft || release.prerelease || !IsStableTag(release.tag_name) ||
@@ -44,9 +54,65 @@ namespace Gta6LaptopLauncher
                 item.state == "uploaded" && item.size > 0 && item.digest != null && item.digest.StartsWith("sha256:", StringComparison.Ordinal) &&
                 IsSha256(item.digest.Substring(7)) && item.browser_download_url == Releases + "/download/" + release.tag_name + "/" + item.name);
             if (asset == null) return null;
-            var version = new LarpVersion { Tag = release.tag_name, Length = asset.size, ArchiveSha = asset.digest.Substring(7),
-                AssetName = asset.name };
-            return version.Number > Catalog.Latest.Number ? version : null;
+            return Catalog.Versions.FirstOrDefault(known => known.Tag == release.tag_name) ??
+                new LarpVersion { Tag = release.tag_name, Length = asset.size, ArchiveSha = asset.digest.Substring(7), AssetName = asset.name };
+        }
+
+        private static async Task<LarpVersion> ReadPublicLatest()
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            using (var client = new HttpClient { MaxResponseContentBufferSize = 1024 * 1024 })
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Xbox-Compatibility-Launcher");
+                var cancellation = timeout.Token;
+                try
+                {
+                    const string tagPrefix = Releases + "/tag/";
+                    string tag;
+                    using (var request = new HttpRequestMessage(HttpMethod.Head, Releases + "/latest"))
+                    using (var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false))
+                    {
+                        var finalUrl = response.RequestMessage.RequestUri.AbsoluteUri;
+                        if (!response.IsSuccessStatusCode || !finalUrl.StartsWith(tagPrefix, StringComparison.Ordinal))
+                            return null;
+                        tag = finalUrl.Substring(tagPrefix.Length);
+                    }
+                    if (!IsStableTag(tag)) return null;
+                    var pinned = Catalog.Versions.FirstOrDefault(known => known.Tag == tag);
+                    if (pinned != null) return pinned;
+
+                    string html;
+                    using (var response = await client.GetAsync(Releases + "/expanded_assets/" + tag, cancellation).ConfigureAwait(false))
+                    {
+                        if (!response.IsSuccessStatusCode) return null;
+                        html = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    }
+                    foreach (var name in new[] { "larp-" + tag + "-windows-nvidia-FULL.zip", "larp-" + tag + "-windows-FULL.zip" })
+                    {
+                        var sha = FindPublicDigest(html, name);
+                        if (sha == null) continue;
+                        using (var request = new HttpRequestMessage(HttpMethod.Head, Releases + "/download/" + tag + "/" + name))
+                        using (var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false))
+                        {
+                            var length = response.Content.Headers.ContentLength.GetValueOrDefault();
+                            if (response.IsSuccessStatusCode && length > 0)
+                                return new LarpVersion { Tag = tag, Length = length, ArchiveSha = sha, AssetName = name };
+                        }
+                    }
+                }
+                catch (HttpRequestException) { }
+                catch (OperationCanceledException) { }
+                return null;
+            }
+        }
+
+        internal static string FindPublicDigest(string html, string name)
+        {
+            var label = Regex.Escape("Copy to clipboard digest for " + name);
+            var match = Regex.Match(html, "<clipboard-copy\\b(?=[^>]*\\saria-label=\"" + label +
+                "\")[^>]*\\svalue=\"sha256:([0-9a-fA-F]{64})\"");
+            return match.Success ? match.Groups[1].Value : null;
         }
 
         internal static bool IsStableTag(string tag)
