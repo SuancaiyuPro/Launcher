@@ -71,4 +71,14 @@ jobs:
           cd release
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n xbox-compatibility-launcher-windows-x64
           sha256sum --check SHA256SUMS.txt
-          gh release create "$release_tag" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Xbox-Compatibility-Launcher.exe SHA256SUMS.txt
+          asset=Xbox-Compatibility-Launcher.exe
+          jq -n \
+            --arg tag "$release_tag" \
+            --arg published "$(date -u +%FT%TZ)" \
+            --arg name "$asset" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$release_tag/$asset" \
+            --argjson size "$(stat -c %s "$asset")" \
+            '{tag_name: $tag, published_at: $published, draft: false, prerelease: false,
+              assets: [{name: $name, state: "uploaded", size: $size, browser_download_url: $url}]}' \
+            > launcher-release.json
+          gh release create "$release_tag" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest "$asset" SHA256SUMS.txt launcher-release.json
