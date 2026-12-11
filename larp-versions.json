@@ -1,7 +1,13 @@
 {
-  "stable": "v1.2.4",
+  "stable": "v1.3.0",
   "experimental": "v1.2.3",
   "versions": [
+    {
+      "tag": "v1.3.0",
+      "length": 132928911,
+      "archiveSha": "4B8E5AA91FEB90FF199679624EFEF402DC9864D11773533FC7D075D734873BE7",
+      "runnerSha": "486050EC3B81A4688138F298DB549116249FFE67E558EEB55B51638903C4115C"
+    },
     {
       "tag": "v1.2.4",
       "length": 133985603,
