@@ -32,11 +32,9 @@ Set-Location ..
 
 成品位于 `.build/Xbox-Compatibility-Launcher.exe`。
 
-## 发布与上游更新
+## 持续集成与发布
 
-GitHub Actions 每天检查 LarpCity 的稳定版。发现新版本后会核对 Windows NVIDIA 完整包的大小和 SHA-256，再提交运行组件版本及校验值的更新 PR。运行组件从上游发布页下载。神经渲染实验模式的运行组件版本单独管理。
-
-合并后，主分支会在构建和安装测试通过时为该 Larp 版本发布单文件 EXE 与 SHA-256。只更新启动器代码时，可以推送 `v*` 版本标签触发发布。仓库设置里的 **Actions → General → Workflow permissions** 需要允许 GitHub Actions 创建拉取请求。
+GitHub Actions 会为拉取请求和主分支提交构建 Windows 版本，并用固定版本的 Larp 运行组件验证安装。维护者可推送形如 `v1.2.3` 的标签，在构建和测试通过后发布单文件 EXE 与 SHA-256。
 
 ## 许可证
 
