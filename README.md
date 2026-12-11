@@ -10,6 +10,8 @@ Windows 上的桌面启动器，用于配置和运行 Xbox 兼容层 [LarpCity](
 
 启动器把配置、缓存、日志和存档备份保存在 EXE 旁的便携数据目录。可在「设置」打开它。组件更新后首次启动可能需要重新编译着色器。
 
+启动器打开时会检查一次启动器和 Larp 的稳定版更新。Larp 可以在启动器内下载，启动器新版可以从 GitHub 发布页下载。也可以在「设置 → 运行组件 → 检测更新」手动检查。
+
 DLSS 超分默认使用模型 L。你可以在「自定义画质」里选择超分档位和帧生成倍率。
 
 在「设置 → 运行组件」可安装、检查或修复 DLSS 5 神经渲染实验组件。安装会校验神经渲染运行库、基础 DLSS、Uplift、ReShade 和 NVIDIA Streamline。缺少 Streamline 时会单独下载官方 SDK（约 263 MiB），提取需要的帧生成模块。
@@ -30,11 +32,9 @@ Set-Location ..
 
 成品位于 `.build/Xbox-Compatibility-Launcher.exe`。
 
-## 发布与上游更新
+## 持续集成与发布
 
-GitHub Actions 每天检查 LarpCity 的稳定版。发现新版本后会核对 Windows NVIDIA 完整包的大小和 SHA-256，再提交运行组件版本及校验值的更新 PR。运行组件从上游发布页下载。神经渲染实验模式的运行组件版本单独管理。
-
-合并后，主分支会在构建和安装测试通过时为该 Larp 版本发布单文件 EXE 与 SHA-256。只更新启动器代码时，可以推送 `v*` 版本标签触发发布。仓库设置里的 **Actions → General → Workflow permissions** 需要允许 GitHub Actions 创建拉取请求。
+GitHub Actions 会为拉取请求和主分支提交构建 Windows 版本，并用固定版本的 Larp 运行组件验证安装。维护者可推送形如 `v1.2.3` 的标签，在构建和测试通过后发布单文件 EXE 与 SHA-256。
 
 ## 许可证
 

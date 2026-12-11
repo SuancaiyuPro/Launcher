@@ -13,8 +13,6 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
-    outputs:
-      larp-version: ${{ steps.build.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -23,7 +21,6 @@ jobs:
         with:
           node-version: '24'
       - name: Build
-        id: build
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -35,8 +32,10 @@ jobs:
             pnpm run build
           } finally { Pop-Location }
           ./react-launcher/restore-desktop.ps1 -BuildDirectory .build
-          ./react-launcher/build-desktop.ps1 -BuildDirectory .build -Channel -Check
+          $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { '' }
+          ./react-launcher/build-desktop.ps1 -BuildDirectory .build -Channel -Check -ReleaseTag $releaseTag
           & ./.build/LauncherCheck.exe --check-preferences .build
+          & ./.build/LauncherCheck.exe --check-larp-update .build
           $archive = ./scripts/Get-PinnedLarp.ps1
           & ./.build/LauncherCheck.exe --check-larp-archive $archive .build/test-state
           if ($LASTEXITCODE) { throw 'Larp installation smoke test failed.' }
@@ -44,8 +43,6 @@ jobs:
           Copy-Item .build/Xbox-Compatibility-Launcher.exe .build/release/Xbox-Compatibility-Launcher.exe
           $hash = (Get-FileHash .build/release/Xbox-Compatibility-Launcher.exe).Hash.ToLowerInvariant()
           "$hash  Xbox-Compatibility-Launcher.exe" | Set-Content .build/release/SHA256SUMS.txt
-          $version = (Get-Content larp-versions.json -Raw | ConvertFrom-Json).stable
-          "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: xbox-compatibility-launcher-windows-x64
@@ -54,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: windows
     runs-on: ubuntu-latest
     permissions:
@@ -64,14 +61,9 @@ jobs:
       - name: Publish verified build
         env:
           GH_TOKEN: ${{ github.token }}
-          LARP_VERSION: ${{ needs.windows.outputs.larp-version }}
         run: |
           set -eu
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            release_tag="$GITHUB_REF_NAME"
-          else
-            release_tag="larp-$LARP_VERSION"
-          fi
+          release_tag="$GITHUB_REF_NAME"
           if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             exit 0
           fi
@@ -79,8 +71,4 @@ jobs:
           cd release
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n xbox-compatibility-launcher-windows-x64
           sha256sum --check SHA256SUMS.txt
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$release_tag" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Xbox-Compatibility-Launcher.exe SHA256SUMS.txt
-          else
-            gh release create "$release_tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Xbox 兼容层启动器 · Larp $LARP_VERSION" --generate-notes Xbox-Compatibility-Launcher.exe SHA256SUMS.txt
-          fi
+          gh release create "$release_tag" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Xbox-Compatibility-Launcher.exe SHA256SUMS.txt

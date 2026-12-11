@@ -48,6 +48,12 @@ internal static class LauncherCheck
                 CheckPreferencesFile(args[1]);
                 return 0;
             }
+            if (args[0] == "--check-larp-update")
+            {
+                CheckLarpUpdate(args[1]);
+                CheckLauncherUpdate();
+                return 0;
+            }
             if (args[0] == "--check-larp-archive")
             {
                 var version = LarpVersions.Catalog.Latest;
@@ -71,6 +77,32 @@ internal static class LauncherCheck
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             LauncherWebDependencies.ConfigureLoader();
+            if (args[0] == "--check-update-settings")
+            {
+                LauncherUpdates.Current.ReleaseTag = null;
+                LauncherUpdates.Current.BuiltAt = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                InBrowser(args[1], async (form, web) =>
+                {
+                    const string Later = "Array.from(document.querySelectorAll('dialog[open] button')).find(b => b.textContent.trim() === '稍后提醒')";
+                    await WaitFor(web, Later, "A build predating the GitHub release shows the startup prompt.", 14000);
+                    await web.ExecuteScriptAsync(Later + ".click()");
+                    await WaitFor(web, "!(" + Later + ")", "The startup prompt is dismissed.");
+                    await web.ExecuteScriptAsync("document.getElementById('settings-button').click()");
+                    const string Button = "Array.from(document.querySelectorAll('.settings-dialog[open] button')).find(b => b.textContent.trim() === '检测更新')";
+                    await WaitFor(web, Button, "The startup check completes and Settings offers a manual check.", 14000);
+                    await web.ExecuteScriptAsync(Button + ".click()");
+                    await WaitFor(web, "Array.from(document.querySelectorAll('.settings-dialog[open] [role=status]')).some(" +
+                        "p => p.textContent.includes('启动器') && p.textContent.includes('可下载') && p.textContent.includes('Larp'))",
+                        "The manual action reports both update results.", 14000);
+                });
+                Console.WriteLine("Verified the automatic startup prompt, postponement and manual check against GitHub.");
+                return 0;
+            }
+            if (args[0] == "--check-larp-update-ui")
+            {
+                CheckLarpUpdateUi(args[1], args[2], args[3]);
+                return 0;
+            }
             if (args[0] == "--check-neural-download")
             {
                 CheckNeuralDownload(args[1]);
@@ -572,6 +604,104 @@ internal static class LauncherCheck
             Require(form.WindowState == FormWindowState.Maximized, "A window closed maximized reopens maximized");
             await Task.Delay(1);
         });
+    }
+
+    private static void CheckLarpUpdate(string scratch)
+    {
+        var tag = "v" + (LarpVersions.Catalog.Latest.Number.Major + 1) + ".0.0";
+        var fixture = Path.Combine(scratch, "larp-release-zip");
+        var bin = Path.Combine(fixture, "Larp", "bin");
+        Directory.CreateDirectory(Path.Combine(bin, "D3D12"));
+        Directory.CreateDirectory(Path.Combine(bin, "dlss"));
+        Directory.CreateDirectory(Path.Combine(bin, "shader-replace"));
+        File.WriteAllText(Path.Combine(bin, "larp.exe"), "test runner");
+        File.WriteAllText(Path.Combine(bin, "D3D12", "D3D12Core.dll"), "test D3D12");
+        File.WriteAllText(Path.Combine(bin, "dlss", "nvngx_dlss.dll"), "test DLSS");
+        var name = "larp-" + tag + "-windows-nvidia-FULL.zip";
+        var archive = Path.Combine(scratch, name);
+        ZipFile.CreateFromDirectory(fixture, archive);
+
+        var hash = Launcher.Sha256(archive);
+        Func<bool, string, GitHubRelease> release = (prerelease, digest) => new GitHubRelease
+        {
+            tag_name = tag,
+            draft = false,
+            prerelease = prerelease,
+            assets = new[] { new GitHubAsset { name = name, state = "uploaded", size = new FileInfo(archive).Length,
+                digest = digest, browser_download_url = LarpVersions.Releases + "/download/" + tag + "/" + name } }
+        };
+        Require(LarpVersions.ParseLatest(release(true, "sha256:" + hash)) == null, "Preview releases are ignored.");
+        Require(LarpVersions.ParseLatest(release(false, "sha256:invalid")) == null, "Invalid release digests are ignored.");
+        var offer = LarpVersions.ParseLatest(release(false, "sha256:" + hash));
+        Require(offer != null && offer.Tag == tag && offer.Archive.FileName == name, "The NVIDIA stable asset is selected.");
+
+        var state = Path.Combine(scratch, "larp-update-state");
+        Directory.CreateDirectory(Path.Combine(state, "data"));
+        var save = Path.Combine(state, "data", "save");
+        File.WriteAllText(save, "player data");
+        Launcher.InstallRuntime(archive, state, version: offer).GetAwaiter().GetResult();
+        var installed = Launcher.FindRuntime(state);
+        var verified = Launcher.RuntimeVersion(installed, state);
+        Require(verified != null && verified.Tag == tag && verified.Number > LarpVersions.Catalog.Latest.Number,
+            "A dynamically installed version is recognized from disk without another update check.");
+        Require(File.ReadAllText(save) == "player data", "Updating does not replace player data.");
+        File.WriteAllText(Path.Combine(installed, "bin", "larp.exe"), "modified");
+        Require(Launcher.RuntimeVersion(installed, state) == null, "A modified runner fails verification.");
+        Console.WriteLine("Verified stable release selection, update persistence and runner integrity.");
+    }
+
+    private static void CheckLauncherUpdate()
+    {
+        var build = new LauncherBuild { ReleaseTag = "v1.0.2", BuiltAt = new DateTimeOffset(2026, 12, 11, 5, 0, 0, TimeSpan.Zero) };
+        var asset = new GitHubAsset { name = "Xbox-Compatibility-Launcher.exe", state = "uploaded", size = 128 };
+        var release = new GitHubRelease { published_at = "2026-12-12T05:00:00Z", assets = new[] { asset } };
+        Action<string> useTag = tag =>
+        {
+            release.tag_name = tag;
+            asset.browser_download_url = "https://github.com/" + LauncherUpdates.Repo + "/releases/download/" + tag + "/" + asset.name;
+        };
+        useTag("v1.0.3");
+        Require(LauncherUpdates.NewerRelease(release, build) == "v1.0.3", "Newer launcher release is detected.");
+        release.prerelease = true;
+        Require(LauncherUpdates.NewerRelease(release, build) == null, "Preview releases do not trigger an update.");
+        release.prerelease = false;
+        useTag("v1.0.2");
+        Require(LauncherUpdates.NewerRelease(release, build) == null, "The installed release does not prompt again.");
+        useTag("v1.0.1");
+        Require(LauncherUpdates.NewerRelease(release, build) == null, "A lower same-family version will not trigger an update.");
+        useTag("larp-v1.3.0");
+        Require(LauncherUpdates.NewerRelease(release, build) == "larp-v1.3.0", "A later Larp-driven launcher release is detected.");
+        release.published_at = "2026-12-10T05:00:00Z";
+        Require(LauncherUpdates.NewerRelease(release, build) == null, "A release older than the build does not trigger an update.");
+        Require(LauncherUpdates.Current.BuiltAt > new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), "The build contains its own timestamp.");
+        Console.WriteLine("Verified launcher release detection and version filtering.");
+    }
+
+    private static void CheckLarpUpdateUi(string state, string oldArchive, string newArchive)
+    {
+        var older = LarpVersions.Catalog.Versions.Single(version => version.Tag == "v1.2.4");
+        Launcher.InstallRuntime(oldArchive, state, version: older).GetAwaiter().GetResult();
+        var archive = LarpVersions.Catalog.Latest.FileName;
+        var downloads = Directory.CreateDirectory(Path.Combine(state, ComponentDownloads.FolderName)).FullName;
+        File.Copy(newArchive, Path.Combine(downloads, archive));
+        const string Offer = "Array.from(document.querySelectorAll('dialog[open] button')).some(b => b.textContent.trim() === '暂不更新')";
+        InBrowser(state, async (form, web) =>
+        {
+            await WaitFor(web, Offer, "Startup offers the newer Larp version.", 12000);
+            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('dialog[open] button')).find(b => b.textContent.trim() === '暂不更新').click()");
+            await WaitFor(web, "!(" + Offer + ")", "The startup prompt closes.");
+            Require(Launcher.RuntimeVersion(Launcher.FindRuntime(state), state) == older, "Deferring keeps the installed version.");
+        });
+        InBrowser(state, async (form, web) =>
+        {
+            await WaitFor(web, Offer, "Restarting offers the update again.", 12000);
+            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('dialog[open] button')).find(b => b.textContent.trim() === '立即更新').click()");
+            await WaitFor(web, "document.querySelector('.game-status')?.textContent.includes('Larp " +
+                LarpVersions.Catalog.Latest.Tag + " 已就绪。')", "Accepting the prompt installs the update.", 45000);
+        });
+        Require(Launcher.RuntimeVersion(Launcher.FindRuntime(state), state) == LarpVersions.Catalog.Latest,
+            "Launch resolves to the updated runtime.");
+        Console.WriteLine("Verified the actual WebView2 prompt, postponement, and installation from the prompt.");
     }
 
     private static void InBrowser(string state, Func<LauncherWindow, CoreWebView2, Task> check)
