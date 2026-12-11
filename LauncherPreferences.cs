@@ -12,6 +12,7 @@ namespace Gta6LaptopLauncher
         internal LaunchPreset Preset = LaunchPreset.Balanced;
         internal string GameDirectory = Launcher.DefaultGame;
         internal VideoOptions CustomVideo;
+        internal string DlssModel = "L";
         internal int FrameMultiplier;
         internal int FrameLimit = 30;
         internal bool KeyboardMode;
@@ -50,6 +51,8 @@ namespace Gta6LaptopLauncher
                     if (Enum.TryParse((string)root.Element("preset"), true, out preset) && Enum.IsDefined(typeof(LaunchPreset), preset))
                         preferences.Preset = preset;
                     game = ReadGameDirectory((string)root.Element("game-directory"));
+                    var dlssModel = (string)root.Element("dlss-model");
+                    if (dlssModel == "L" || dlssModel == "M") preferences.DlssModel = dlssModel;
                     var legacyFrames = ReadBool(root, "frame-generation", false) ? 2 : 0;
                     var frames = ReadInt(root, "frame-multiplier", legacyFrames);
                     preferences.FrameMultiplier = frames == 0 || (frames >= 2 && frames <= 6) ? frames : legacyFrames;
@@ -115,6 +118,7 @@ namespace Gta6LaptopLauncher
                 var root = new XElement("launcher-settings",
                     new XElement("preset", Preset),
                     new XElement("game-directory", GameDirectory),
+                    new XElement("dlss-model", DlssModel),
                     new XElement("frame-generation", FrameMultiplier > 0),
                     new XElement("frame-multiplier", FrameMultiplier),
                     new XElement("frame-limit", FrameLimit),
