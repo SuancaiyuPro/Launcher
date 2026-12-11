@@ -19,7 +19,9 @@ namespace Gta6LaptopLauncher
         private string runtime;
         private LarpVersion runtimeVersion;
         private LarpVersion onlineRuntime;
-        private string launcherUpdate, updateCheckStatus;
+        private GitHubRelease launcherOffer;
+        private string launcherUpdate { get { return launcherOffer == null ? null : launcherOffer.tag_name; } }
+        private string updateCheckStatus, updateToken;
         private bool checkingUpdates, checkedUpdates, dismissedRuntimeUpdate, dismissedLauncherUpdate;
         private LarpVersion latestRuntime { get { return onlineRuntime ?? LarpVersions.Catalog.Latest; } }
         private bool runtimeUpdate { get { return runtimeVersion != null && runtimeVersion.Number < latestRuntime.Number; } }
@@ -52,9 +54,10 @@ namespace Gta6LaptopLauncher
         private Task<int> gameCompletion;
         private TaskCompletionSource<bool> exitConfirmation;
 
-        internal LauncherWindow(string stateDirectory)
+        internal LauncherWindow(string stateDirectory, string updateToken = null)
         {
             this.stateDirectory = stateDirectory;
+            this.updateToken = updateToken;
             string warning;
             preferences = LauncherPreferences.Load(stateDirectory, out warning);
 #if CHANNEL_RELEASE
@@ -177,13 +180,8 @@ namespace Gta6LaptopLauncher
                     dismissedLauncherUpdate = true;
                     PublishState();
                     break;
-                case "open-launcher-update":
-                    if (launcherUpdate != null)
-                    {
-                        dismissedLauncherUpdate = true;
-                        PublishState();
-                        Process.Start(new ProcessStartInfo(LauncherUpdates.ReleasePage(launcherUpdate)) { UseShellExecute = true });
-                    }
+                case "install-launcher-update":
+                    await UpdateLauncher();
                     break;
                 case "install-cancel":
                     if (installationCancellation != null && !installationCancellation.IsCancellationRequested)
@@ -197,7 +195,8 @@ namespace Gta6LaptopLauncher
                 case "install-retry":
                     if (!busy && (installationState == "failed" || installationState == "cancelled"))
                     {
-                        if (installationJob == "neural") await DownloadNeural();
+                        if (installationJob == "launcher") await UpdateLauncher();
+                        else if (installationJob == "neural") await DownloadNeural();
                         else if (installationJob == "neural-import") await ChooseNeuralLibrary();
                         else if (runtimeVersion == null || runtimeUpdate)
                         {
@@ -358,7 +357,8 @@ namespace Gta6LaptopLauncher
                 if (IsDisposed) return;
                 if (larp.Result != null)
                     onlineRuntime = larp.Result.Number > LarpVersions.Catalog.Latest.Number ? larp.Result : null;
-                if (launcher.Result != null) launcherUpdate = LauncherUpdates.NewerRelease(launcher.Result, LauncherUpdates.Current);
+                if (launcher.Result != null)
+                    launcherOffer = LauncherUpdates.NewerRelease(launcher.Result, LauncherUpdates.Current) == null ? null : launcher.Result;
                 if (manual)
                 {
                     dismissedLauncherUpdate = dismissedRuntimeUpdate = true;
@@ -413,6 +413,28 @@ namespace Gta6LaptopLauncher
             status = message;
             statusTone = tone;
             PublishState();
+        }
+
+        private async Task UpdateLauncher()
+        {
+            if (busy || storageBusy || launcherOffer == null) return;
+            dismissedLauncherUpdate = true;
+            if (GameIsRunning())
+            {
+                SetStatus("请退出游戏后再更新启动器。", "error");
+                return;
+            }
+
+            var offer = launcherOffer;
+            var installed = await RunInstallation("launcher", "正在准备启动器更新…", "启动器",
+                "校验完成，正在重启启动器…", async (progress, cancellation) =>
+                {
+                    var download = await LauncherUpdates.GetDownload(offer, cancellation);
+                    var path = await ComponentDownloads.Get(stateDirectory, download, progress, cancellation);
+                    cancellation.ThrowIfCancellationRequested();
+                    LauncherSelfUpdate.Queue(Application.ExecutablePath, path, download);
+                });
+            if (installed) Close();
         }
 
         private async Task Install(string zip, bool launch = false, LarpVersion target = null)

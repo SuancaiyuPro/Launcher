@@ -21,20 +21,28 @@ namespace Gta6LaptopLauncher
 
         internal static async Task<GitHubRelease> ReadJson(string url)
         {
+            var json = await ReadText(url).ConfigureAwait(false);
+            if (json == null) return null;
+            try { return new JavaScriptSerializer().Deserialize<GitHubRelease>(json); }
+            catch (ArgumentException) { return null; }
+            catch (InvalidOperationException) { return null; }
+        }
+
+        internal static HttpClient CreateClient()
+        {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1024 * 1024 })
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1024 * 1024 };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Xbox-Compatibility-Launcher");
+            return client;
+        }
+
+        internal static async Task<string> ReadText(string url)
+        {
+            using (var client = CreateClient())
             {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Xbox-Compatibility-Launcher");
-                client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-                try
-                {
-                    var json = await client.GetStringAsync(url).ConfigureAwait(false);
-                    return new JavaScriptSerializer().Deserialize<GitHubRelease>(json);
-                }
+                try { return await client.GetStringAsync(url).ConfigureAwait(false); }
                 catch (HttpRequestException) { return null; }
                 catch (OperationCanceledException) { return null; }
-                catch (ArgumentException) { return null; }
-                catch (InvalidOperationException) { return null; }
             }
         }
     }

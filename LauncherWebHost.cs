@@ -311,6 +311,11 @@ namespace Gta6LaptopLauncher
             {
                 pageReady = true;
                 PublishState();
+                if (updateToken != null)
+                {
+                    LauncherSelfUpdate.NotifyReady(updateToken);
+                    updateToken = null;
+                }
                 await CheckUpdates();
                 return;
             }
@@ -336,7 +341,7 @@ namespace Gta6LaptopLauncher
                 runtimeUpdatePrompt = checkedUpdates && runtimeUpdate && !dismissedRuntimeUpdate && !busy && !storageBusy ?
                     new { current = runtimeVersion.Tag, latest = latestRuntime.Tag } : null,
                 launcherUpdate,
-                launcherUpdatePrompt = !dismissedLauncherUpdate && !busy && !storageBusy ? launcherUpdate : null,
+                launcherUpdatePrompt = !dismissedLauncherUpdate && !busy && !storageBusy && runningGame == null ? launcherUpdate : null,
                 checkingUpdates,
                 updateCheckStatus,
 #if CHANNEL_RELEASE

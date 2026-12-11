@@ -54,7 +54,7 @@ $settings += "/resource:$buildMetadata,Launcher.Build.json"
 if ($Channel) {
     $settings += '/define:CHANNEL_RELEASE'
 }
-$sources = @('GTA6Launcher.cs', 'LarpVersions.cs', 'GitHubRelease.cs', 'LauncherUpdates.cs', 'LauncherData.cs', 'PortableStorage.cs', 'ComponentDownloads.cs', 'LauncherPreferences.cs', 'VideoOptions.cs', 'KeyboardBindings.cs', 'SaveBackups.cs', 'NeuralRendering.cs', 'StreamlineRuntime.cs', 'GameExit.cs',
+$sources = @('GTA6Launcher.cs', 'LarpVersions.cs', 'GitHubRelease.cs', 'LauncherUpdates.cs', 'LauncherSelfUpdate.cs', 'LauncherData.cs', 'PortableStorage.cs', 'ComponentDownloads.cs', 'LauncherPreferences.cs', 'VideoOptions.cs', 'KeyboardBindings.cs', 'SaveBackups.cs', 'NeuralRendering.cs', 'StreamlineRuntime.cs', 'GameExit.cs',
     'LauncherSession.cs', 'LauncherWebHost.cs') | ForEach-Object { Join-Path $work $_ }
 $exe = if ($BuildDirectory) { 'Xbox-Compatibility-Launcher.exe' } else { 'GTA6-4060-Launcher.exe' }
 & $compiler @settings /target:winexe "/out:$stage\$exe" @sources

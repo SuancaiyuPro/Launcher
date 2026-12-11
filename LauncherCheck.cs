@@ -92,6 +92,8 @@ internal static class LauncherCheck
                     if (!alreadyInstalled)
                     {
                         await WaitFor(web, Later, "A build predating the GitHub release shows the startup prompt.", 22000);
+                        await WaitFor(web, "Array.from(" + Later + ".closest('dialog').querySelectorAll('button')).some(" +
+                            "b => b.textContent.trim() === '更新并重启')", "The update prompt offers in-app installation.");
                         if (expectedTag != null)
                             await WaitFor(web, Later + ".closest('dialog').textContent.includes(" +
                                 new JavaScriptSerializer().Serialize("启动器 " + expectedTag + " 已发布") + ")",
@@ -111,6 +113,9 @@ internal static class LauncherCheck
                         "p => p.textContent.includes('启动器') && p.textContent.includes(" +
                         new JavaScriptSerializer().Serialize(status) + ") && p.textContent.includes('Larp'))",
                         "The manual action reports both update results.", 22000);
+                    if (!alreadyInstalled)
+                        await WaitFor(web, "Array.from(document.querySelectorAll('.settings-dialog[open] button')).some(" +
+                            "b => b.textContent.trim().startsWith('更新启动器 '))", "Settings can install the offered launcher update.");
                 });
                 Console.WriteLine(alreadyInstalled ? "Verified that the current release shows no update against GitHub." :
                     "Verified the automatic startup prompt, postponement and manual check against GitHub.");
@@ -691,6 +696,11 @@ internal static class LauncherCheck
 
     private static void CheckLauncherUpdate()
     {
+        var checksum = new string('a', 64);
+        var checksumLine = checksum + "  Xbox-Compatibility-Launcher.exe";
+        Require(LauncherUpdates.ReadChecksum(checksumLine + "\r\n") == checksum, "The official checksum file is accepted.");
+        Require(LauncherUpdates.ReadChecksum(checksumLine + "\n" + checksumLine) == null, "Duplicate checksum entries are rejected.");
+        Require(LauncherUpdates.ReadChecksum(checksum + "  unrelated.exe") == null, "A checksum for another file is rejected.");
         var build = new LauncherBuild { ReleaseTag = "v1.0.2", BuiltAt = new DateTimeOffset(2026, 12, 11, 5, 0, 0, TimeSpan.Zero) };
         var asset = new GitHubAsset { name = "Xbox-Compatibility-Launcher.exe", state = "uploaded", size = 128 };
         var release = new GitHubRelease { published_at = "2026-12-12T05:00:00Z", assets = new[] { asset } };

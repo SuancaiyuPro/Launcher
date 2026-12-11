@@ -77,8 +77,9 @@ jobs:
             --arg published "$(date -u +%FT%TZ)" \
             --arg name "$asset" \
             --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$release_tag/$asset" \
+            --arg digest "sha256:$(cut -d ' ' -f 1 SHA256SUMS.txt)" \
             --argjson size "$(stat -c %s "$asset")" \
             '{tag_name: $tag, published_at: $published, draft: false, prerelease: false,
-              assets: [{name: $name, state: "uploaded", size: $size, browser_download_url: $url}]}' \
+              assets: [{name: $name, state: "uploaded", size: $size, digest: $digest, browser_download_url: $url}]}' \
             > launcher-release.json
           gh release create "$release_tag" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest "$asset" SHA256SUMS.txt launcher-release.json

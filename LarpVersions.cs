@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -60,11 +59,9 @@ namespace Gta6LaptopLauncher
 
         private static async Task<LarpVersion> ReadPublicLatest()
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            using (var client = new HttpClient { MaxResponseContentBufferSize = 1024 * 1024 })
+            using (var client = GitHubRelease.CreateClient())
             using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
             {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Xbox-Compatibility-Launcher");
                 var cancellation = timeout.Token;
                 try
                 {
@@ -127,7 +124,7 @@ namespace Gta6LaptopLauncher
             return name == "larp-" + tag + "-windows-FULL.zip" || name == "larp-" + tag + "-windows-nvidia-FULL.zip";
         }
 
-        private static bool IsSha256(string value)
+        internal static bool IsSha256(string value)
         {
             return value != null && Regex.IsMatch(value, @"\A[0-9a-fA-F]{64}\z");
         }
