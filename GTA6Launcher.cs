@@ -29,9 +29,15 @@ namespace Gta6LaptopLauncher
         internal static readonly string InstalledRunner = Path.Combine(State, "LarpRuntime");
 
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
             LauncherData.EnableLongPaths();
+            if (args.Length == 1 && args[0] == LauncherSelfUpdate.ApplyArgument)
+            {
+                LauncherSelfUpdate.Apply();
+                return;
+            }
+            var updateToken = args.Length == 2 && args[0] == LauncherSelfUpdate.ReadyArgument ? args[1] : null;
             bool firstInstance;
             using (var singleton = new Mutex(true, @"Local\GTA6-4060-Launcher", out firstInstance))
             {
@@ -41,7 +47,7 @@ namespace Gta6LaptopLauncher
                     return;
                 }
                 LauncherWebDependencies.Register();
-                try { RunDesktop(); }
+                try { RunDesktop(updateToken); }
                 catch (Exception error)
                 {
                     MessageBox.Show("启动器界面未能打开。\r\n" + error.Message, "Xbox 兼容层启动器", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -50,7 +56,7 @@ namespace Gta6LaptopLauncher
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void RunDesktop()
+        private static void RunDesktop(string updateToken)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -58,7 +64,7 @@ namespace Gta6LaptopLauncher
             catch (IOException error) { throw new IOException("无法创建便携数据目录。请确认启动器所在的文件夹可写。\r\n" + error.Message, error); }
             catch (UnauthorizedAccessException error) { throw new IOException("启动器需要对所在目录的写入权限。请解压到可写文件夹后运行。\r\n" + error.Message, error); }
             LauncherWebDependencies.ConfigureLoader();
-            Application.Run(new LauncherWindow(State));
+            Application.Run(new LauncherWindow(State, updateToken));
         }
 
         internal static string Sha256(string path)

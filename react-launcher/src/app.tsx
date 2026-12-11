@@ -85,7 +85,7 @@ type Command = {
     | 'backup-folder' | 'backup-limit' | 'restore-backup' | 'neural-folder' | 'neural-download' | 'neural-library'
     | 'custom-video' | 'input-mode' | 'key-menu' | 'key-binding' | 'keyboard-driving'
     | 'install-cancel' | 'install-retry' | 'storage' | 'clean-old-pipelines' | 'dismiss-runtime-update'
-    | 'check-updates' | 'dismiss-launcher-update' | 'open-launcher-update';
+    | 'check-updates' | 'dismiss-launcher-update' | 'install-launcher-update';
   Value?: string;
   Checked?: boolean;
   Video?: Video;
@@ -277,10 +277,10 @@ function Launcher() {
           { key: 'update', label: '立即更新', role: 'default', onSelect: () => send('download') },
         ]} />}
       {launcherUpdate && <GlassAlert open title={`启动器 ${launcherUpdate} 已发布`}
-        message="可以打开 GitHub 发布页下载新版启动器。"
+        message="下载并校验新版后，启动器会自动重启。"
         actions={[
           { key: 'later', label: '稍后提醒', role: 'cancel', onSelect: () => send('dismiss-launcher-update') },
-          { key: 'release', label: '查看发布页', role: 'default', onSelect: () => send('open-launcher-update') },
+          { key: 'update', label: '更新并重启', role: 'default', onSelect: () => send('install-launcher-update') },
         ]} />}
       <GlassAlert open={!!state?.confirmExit} title="游戏仍在运行"
         message="游戏在 5 秒内没有退出。强制结束可能丢失尚未保存的进度。"
@@ -597,8 +597,8 @@ function SettingsDialog({ state, open, onOpenChange, openKeys }: { state: State;
         <div className="runtime-tools">
           <GlassButton variant="gray" icon={<Icon name="download" />} disabled={state.checkingUpdates}
             onClick={() => send('check-updates')}>{state.checkingUpdates ? '正在检测更新…' : '检测更新'}</GlassButton>
-          {state.launcherUpdate && <GlassButton variant="gray" icon={<Icon name="external" />}
-            onClick={() => send('open-launcher-update')}>查看启动器 {state.launcherUpdate}</GlassButton>}
+          {state.launcherUpdate && <GlassButton variant="gray" icon={<Icon name="download" />} disabled={state.busy || state.gameRunning}
+            onClick={() => send('install-launcher-update')}>更新启动器 {state.launcherUpdate}</GlassButton>}
         </div>
         {state.updateCheckStatus && <Text as="p" className="runtime-feedback" variant="footnote"
           tone="secondary" role="status">{state.updateCheckStatus}</Text>}

@@ -2,6 +2,8 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
@@ -17,6 +19,7 @@ namespace Gta6LaptopLauncher
     {
         internal const string Repo = "SuancaiyuPro/Launcher";
         private const string Releases = "https://github.com/" + Repo + "/releases";
+        private const string FileName = "Xbox-Compatibility-Launcher.exe";
         internal static readonly LauncherBuild Current = LoadBuild();
 
         internal static async Task<GitHubRelease> TryGetLatest()
@@ -33,10 +36,7 @@ namespace Gta6LaptopLauncher
             if (!DateTimeOffset.TryParse(release.published_at, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out published) || published <= current.BuiltAt)
                 return null;
-            var name = "Xbox-Compatibility-Launcher.exe";
-            var assetUrl = Releases + "/download/" + release.tag_name + "/" + name;
-            if (!release.assets.Any(asset => asset != null && asset.name == name && asset.state == "uploaded" &&
-                asset.size > 0 && asset.browser_download_url == assetUrl)) return null;
+            if (FindAsset(release) == null) return null;
 
             var installed = current.ReleaseTag ?? "";
             var incoming = release.tag_name;
@@ -48,9 +48,36 @@ namespace Gta6LaptopLauncher
             return incoming;
         }
 
-        internal static string ReleasePage(string tag)
+        internal static async Task<ComponentArchive> GetDownload(GitHubRelease release, CancellationToken cancellation)
         {
-            return Releases + "/tag/" + tag;
+            var asset = FindAsset(release);
+            if (asset == null || NewerRelease(release, Current) == null)
+                throw new InvalidDataException("此版本已不可用，请重新检测更新。");
+            var sha = asset.digest != null && asset.digest.StartsWith("sha256:", StringComparison.Ordinal)
+                ? asset.digest.Substring(7) : null;
+            if (!LarpVersions.IsSha256(sha))
+            {
+                var checksums = await GitHubRelease.ReadText(Releases + "/download/" + release.tag_name + "/SHA256SUMS.txt").ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                sha = ReadChecksum(checksums);
+            }
+            if (sha == null) throw new InvalidDataException("无法获取此版本的 SHA-256 校验值，可以重试。");
+            return new ComponentArchive("启动器 " + release.tag_name, asset.browser_download_url, sha, asset.size);
+        }
+
+        internal static string ReadChecksum(string checksums)
+        {
+            if (checksums == null) return null;
+            var matches = Regex.Matches(checksums, @"^([0-9a-fA-F]{64}) [ *]" + Regex.Escape(FileName) + @"\r?$", RegexOptions.Multiline);
+            return matches.Count == 1 ? matches[0].Groups[1].Value : null;
+        }
+
+        private static GitHubAsset FindAsset(GitHubRelease release)
+        {
+            if (release == null || !IsLauncherTag(release.tag_name) || release.assets == null) return null;
+            var assetUrl = Releases + "/download/" + release.tag_name + "/" + FileName;
+            return release.assets.FirstOrDefault(asset => asset != null && asset.name == FileName &&
+                asset.state == "uploaded" && asset.size > 0 && asset.browser_download_url == assetUrl);
         }
 
         private static bool IsLauncherTag(string tag)
