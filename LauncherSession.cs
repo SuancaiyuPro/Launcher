@@ -353,7 +353,7 @@ namespace Gta6LaptopLauncher
             try
             {
                 var larp = GitHubRelease.TryGetLatest(LarpVersions.Repo);
-                var launcher = GitHubRelease.TryGetLatest(LauncherUpdates.Repo);
+                var launcher = LauncherUpdates.TryGetLatest();
                 await Task.WhenAll(larp, launcher);
                 if (IsDisposed) return;
                 if (larp.Result != null) onlineRuntime = LarpVersions.ParseLatest(larp.Result);

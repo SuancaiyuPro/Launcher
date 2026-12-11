@@ -79,23 +79,41 @@ internal static class LauncherCheck
             LauncherWebDependencies.ConfigureLoader();
             if (args[0] == "--check-update-settings")
             {
-                LauncherUpdates.Current.ReleaseTag = null;
-                LauncherUpdates.Current.BuiltAt = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                var expectedTag = args.Length > 2 ? args[2] : null;
+                var alreadyInstalled = expectedTag != null && expectedTag == LauncherUpdates.Current.ReleaseTag;
+                if (expectedTag == null)
+                {
+                    LauncherUpdates.Current.ReleaseTag = null;
+                    LauncherUpdates.Current.BuiltAt = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                }
                 InBrowser(args[1], async (form, web) =>
                 {
                     const string Later = "Array.from(document.querySelectorAll('dialog[open] button')).find(b => b.textContent.trim() === '稍后提醒')";
-                    await WaitFor(web, Later, "A build predating the GitHub release shows the startup prompt.", 14000);
-                    await web.ExecuteScriptAsync(Later + ".click()");
-                    await WaitFor(web, "!(" + Later + ")", "The startup prompt is dismissed.");
+                    if (!alreadyInstalled)
+                    {
+                        await WaitFor(web, Later, "A build predating the GitHub release shows the startup prompt.", 22000);
+                        if (expectedTag != null)
+                            await WaitFor(web, Later + ".closest('dialog').textContent.includes(" +
+                                new JavaScriptSerializer().Serialize("启动器 " + expectedTag + " 已发布") + ")",
+                                "The startup prompt names the expected release.");
+                        await web.ExecuteScriptAsync(Later + ".click()");
+                        await WaitFor(web, "!(" + Later + ")", "The startup prompt is dismissed.");
+                    }
                     await web.ExecuteScriptAsync("document.getElementById('settings-button').click()");
                     const string Button = "Array.from(document.querySelectorAll('.settings-dialog[open] button')).find(b => b.textContent.trim() === '检测更新')";
-                    await WaitFor(web, Button, "The startup check completes and Settings offers a manual check.", 14000);
+                    await WaitFor(web, Button + " && !(" + Button + ").disabled",
+                        "The startup check completes and Settings offers a manual check.", 22000);
+                    Require(await web.ExecuteScriptAsync("!(" + Later + ")") == "true", "No launcher update prompt is left open.");
                     await web.ExecuteScriptAsync(Button + ".click()");
+                    var status = alreadyInstalled ? "启动器没有可用更新" :
+                        expectedTag == null ? "可下载" : "启动器 " + expectedTag + " 可下载";
                     await WaitFor(web, "Array.from(document.querySelectorAll('.settings-dialog[open] [role=status]')).some(" +
-                        "p => p.textContent.includes('启动器') && p.textContent.includes('可下载') && p.textContent.includes('Larp'))",
-                        "The manual action reports both update results.", 14000);
+                        "p => p.textContent.includes('启动器') && p.textContent.includes(" +
+                        new JavaScriptSerializer().Serialize(status) + ") && p.textContent.includes('Larp'))",
+                        "The manual action reports both update results.", 22000);
                 });
-                Console.WriteLine("Verified the automatic startup prompt, postponement and manual check against GitHub.");
+                Console.WriteLine(alreadyInstalled ? "Verified that the current release shows no update against GitHub." :
+                    "Verified the automatic startup prompt, postponement and manual check against GitHub.");
                 return 0;
             }
             if (args[0] == "--check-larp-update-ui")

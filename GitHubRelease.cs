@@ -14,7 +14,12 @@ namespace Gta6LaptopLauncher
         public bool prerelease { get; set; }
         public GitHubAsset[] assets { get; set; }
 
-        internal static async Task<GitHubRelease> TryGetLatest(string repo)
+        internal static Task<GitHubRelease> TryGetLatest(string repo)
+        {
+            return ReadJson("https://api.github.com/repos/" + repo + "/releases/latest");
+        }
+
+        internal static async Task<GitHubRelease> ReadJson(string url)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1024 * 1024 })
@@ -23,7 +28,7 @@ namespace Gta6LaptopLauncher
                 client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                 try
                 {
-                    var json = await client.GetStringAsync("https://api.github.com/repos/" + repo + "/releases/latest").ConfigureAwait(false);
+                    var json = await client.GetStringAsync(url).ConfigureAwait(false);
                     return new JavaScriptSerializer().Deserialize<GitHubRelease>(json);
                 }
                 catch (HttpRequestException) { return null; }

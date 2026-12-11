@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 namespace Gta6LaptopLauncher
@@ -17,6 +18,12 @@ namespace Gta6LaptopLauncher
         internal const string Repo = "SuancaiyuPro/Launcher";
         private const string Releases = "https://github.com/" + Repo + "/releases";
         internal static readonly LauncherBuild Current = LoadBuild();
+
+        internal static async Task<GitHubRelease> TryGetLatest()
+        {
+            var release = await GitHubRelease.TryGetLatest(Repo).ConfigureAwait(false);
+            return release ?? await GitHubRelease.ReadJson(Releases + "/latest/download/launcher-release.json").ConfigureAwait(false);
+        }
 
         internal static string NewerRelease(GitHubRelease release, LauncherBuild current)
         {
