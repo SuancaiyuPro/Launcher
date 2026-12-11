@@ -36,6 +36,7 @@ jobs:
           } finally { Pop-Location }
           ./react-launcher/restore-desktop.ps1 -BuildDirectory .build
           ./react-launcher/build-desktop.ps1 -BuildDirectory .build -Channel -Check
+          & ./.build/LauncherCheck.exe --check-preferences .build
           $archive = ./scripts/Get-PinnedLarp.ps1
           & ./.build/LauncherCheck.exe --check-larp-archive $archive .build/test-state
           if ($LASTEXITCODE) { throw 'Larp installation smoke test failed.' }

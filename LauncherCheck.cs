@@ -43,6 +43,11 @@ internal static class LauncherCheck
         try
         {
             Console.OutputEncoding = new UTF8Encoding(false);
+            if (args[0] == "--check-preferences")
+            {
+                CheckPreferencesFile(args[1]);
+                return 0;
+            }
             if (args[0] == "--check-larp-archive")
             {
                 var version = LarpVersions.Catalog.Latest;
@@ -665,6 +670,18 @@ internal static class LauncherCheck
         var loaded = LauncherPreferences.Load(directory, out warning);
         Require(warning == null && loaded.GameDirectory == legacy && loaded.Preset == LaunchPreset.Balanced
             && loaded.PlayIntro && loaded.FrameMultiplier == 2 && loaded.PerformanceOverlay && !loaded.NeuralRendering, "Missing and invalid values fall back individually");
+        Require(loaded.DlssModel == "L", "Existing settings without a DLSS model default to L");
+        var video = VideoOptions.ForPreset(LaunchPreset.Quality).WithFrames(2, 60);
+        var defaultModel = Launcher.BuildLaunch(directory, legacy, video, false, true, false, false, directory, loaded.DlssModel);
+        loaded.DlssModel = "M";
+        loaded.Save(directory);
+        loaded = LauncherPreferences.Load(directory, out warning);
+        Require(warning == null && loaded.DlssModel == "M", "An explicitly saved DLSS model survives reopening");
+        var afterModel = Launcher.BuildLaunch(directory, legacy, video, false, true, false, false, directory, loaded.DlssModel);
+        Require(defaultModel.EnvironmentVariables["LARP_DLSS_PRESET"] == "L" && afterModel.EnvironmentVariables["LARP_DLSS_PRESET"] == "M",
+            "The DLSS model is sent to Larp for super resolution");
+        foreach (var key in new[] { "LARP_RESOLUTION", "LARP_UPSCALER_SCALE", "LARP_FRAME_GENERATOR", "LARP_FRAME_GENERATION" })
+            Require(defaultModel.EnvironmentVariables[key] == afterModel.EnvironmentVariables[key], "Selecting a DLSS model leaves " + key + " intact");
 
         File.WriteAllText(path, "<launcher-settings><preset>HighResolution</preset><frame-generation>true</frame-generation></launcher-settings>");
         loaded = LauncherPreferences.Load(directory, out warning);

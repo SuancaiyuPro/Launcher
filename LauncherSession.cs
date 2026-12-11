@@ -618,7 +618,7 @@ namespace Gta6LaptopLauncher
                 var startTime = DateTime.Now;
                 var log = Path.Combine(logs, startTime.ToString("yyyyMMdd-HHmmss-fff") + ".log");
                 if (keyboard) KeyboardBindings.Ensure(stateDirectory);
-                var startInfo = Launcher.BuildLaunch(selectedRuntime, game, video, keyboard, overlay, intro, neural, stateDirectory);
+                var startInfo = Launcher.BuildLaunch(selectedRuntime, game, video, keyboard, overlay, intro, neural, stateDirectory, preferences.DlssModel);
                 int exit;
                 using (var process = new Process { StartInfo = startInfo })
                 {

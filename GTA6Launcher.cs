@@ -217,7 +217,7 @@ namespace Gta6LaptopLauncher
         }
 
         internal static ProcessStartInfo BuildLaunch(string runtime, string game, VideoOptions video, bool keyboard, bool overlay,
-            bool playIntro, bool neuralRendering, string state)
+            bool playIntro, bool neuralRendering, string state, string dlssModel = null)
         {
             state = state ?? State;
             var profile = new ProcessStartInfo
@@ -257,6 +257,7 @@ namespace Gta6LaptopLauncher
                 { "LARP_NO_MODS", "1" },
                 { "RUST_LOG", "info" }
             };
+            if (dlssModel != null) settings["LARP_DLSS_PRESET"] = dlssModel;
             if (keyboard) settings["LARP_CONTROLS_INI"] = KeyboardBindings.GetPath(state);
             var streamline = video.Frames > 0 ? FindStreamline(runtime) : null;
             if (streamline != null)
@@ -289,6 +290,7 @@ namespace Gta6LaptopLauncher
                     frameGeneration += " (" + info.EnvironmentVariables["LARP_FG_BACKEND"] + ")";
                 writer.WriteLine("Series S | " + info.EnvironmentVariables["LARP_RESOLUTION"]
                     + " | DLSS " + info.EnvironmentVariables["LARP_UPSCALER_SCALE"]
+                    + (info.EnvironmentVariables.ContainsKey("LARP_DLSS_PRESET") ? " (model " + info.EnvironmentVariables["LARP_DLSS_PRESET"] + ")" : "")
                     + " | FG " + frameGeneration
                     + " | Controls " + info.EnvironmentVariables["LARP_CONTROLS"]
                     + " | Intro " + (info.EnvironmentVariables["LARP_SKIP_INTRO"] == "0" ? "on" : "off")
