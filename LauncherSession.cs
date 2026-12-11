@@ -18,6 +18,11 @@ namespace Gta6LaptopLauncher
         private string path, pathError, status, statusTone, preferencesSaveError;
         private string runtime;
         private LarpVersion runtimeVersion;
+        private LarpVersion onlineRuntime;
+        private string launcherUpdate, updateCheckStatus;
+        private bool checkingUpdates, checkedUpdates, dismissedRuntimeUpdate, dismissedLauncherUpdate;
+        private LarpVersion latestRuntime { get { return onlineRuntime ?? LarpVersions.Catalog.Latest; } }
+        private bool runtimeUpdate { get { return runtimeVersion != null && runtimeVersion.Number < latestRuntime.Number; } }
         private bool busy, neuralReady, savedPreferences;
         private string backupStatus;
         private CancellationTokenSource installationCancellation;
@@ -155,7 +160,30 @@ namespace Gta6LaptopLauncher
                     if (!busy && message.Value != null) await RestoreBackup(message.Value);
                     break;
                 case "download":
-                    if (!busy && runtimeVersion != LarpVersions.Catalog.Latest) await Install(null);
+                    if (!busy && (runtimeVersion == null || runtimeUpdate))
+                    {
+                        dismissedRuntimeUpdate = true;
+                        await Install(null);
+                    }
+                    break;
+                case "dismiss-runtime-update":
+                    dismissedRuntimeUpdate = true;
+                    PublishState();
+                    break;
+                case "check-updates":
+                    await CheckUpdates(true);
+                    break;
+                case "dismiss-launcher-update":
+                    dismissedLauncherUpdate = true;
+                    PublishState();
+                    break;
+                case "open-launcher-update":
+                    if (launcherUpdate != null)
+                    {
+                        dismissedLauncherUpdate = true;
+                        PublishState();
+                        Process.Start(new ProcessStartInfo(LauncherUpdates.ReleasePage(launcherUpdate)) { UseShellExecute = true });
+                    }
                     break;
                 case "install-cancel":
                     if (installationCancellation != null && !installationCancellation.IsCancellationRequested)
@@ -171,7 +199,7 @@ namespace Gta6LaptopLauncher
                     {
                         if (installationJob == "neural") await DownloadNeural();
                         else if (installationJob == "neural-import") await ChooseNeuralLibrary();
-                        else if (runtimeVersion != LarpVersions.Catalog.Latest)
+                        else if (runtimeVersion == null || runtimeUpdate)
                         {
                             if (installationJob == "import") await ImportZip();
                             else await Install(null, installationJob == "launch" && pathError == null);
@@ -204,7 +232,7 @@ namespace Gta6LaptopLauncher
                     Process.Start(new ProcessStartInfo(LarpVersions.Releases) { UseShellExecute = true });
                     break;
                 case "import":
-                    if (!busy && runtimeVersion != LarpVersions.Catalog.Latest) await ImportZip();
+                    if (!busy && (runtimeVersion == null || runtimeUpdate)) await ImportZip();
                     break;
                 case "launch":
                     if (busy) break;
@@ -306,13 +334,44 @@ namespace Gta6LaptopLauncher
 
         private async Task ImportZip()
         {
+            var target = latestRuntime;
             using (var picker = new OpenFileDialog
             {
-                Title = "选择 " + Launcher.ArchiveName,
+                Title = "选择 " + target.FileName,
                 Filter = "Larp 完整压缩包 (*.zip)|*.zip",
                 Multiselect = false
             })
-                if (picker.ShowDialog(this) == DialogResult.OK) await Install(picker.FileName);
+                if (picker.ShowDialog(this) == DialogResult.OK) await Install(picker.FileName, target: target);
+        }
+
+        private async Task CheckUpdates(bool manual = false)
+        {
+            if (checkingUpdates || (!manual && checkedUpdates)) return;
+            checkingUpdates = true;
+            if (manual) updateCheckStatus = "正在检测更新…";
+            PublishState();
+            try
+            {
+                var larp = GitHubRelease.TryGetLatest(LarpVersions.Repo);
+                var launcher = GitHubRelease.TryGetLatest(LauncherUpdates.Repo);
+                await Task.WhenAll(larp, launcher);
+                if (IsDisposed) return;
+                if (larp.Result != null) onlineRuntime = LarpVersions.ParseLatest(larp.Result);
+                if (launcher.Result != null) launcherUpdate = LauncherUpdates.NewerRelease(launcher.Result, LauncherUpdates.Current);
+                if (manual)
+                {
+                    dismissedLauncherUpdate = dismissedRuntimeUpdate = true;
+                    var launcherStatus = launcher.Result == null ? "暂时无法检查启动器" :
+                        launcherUpdate != null ? "启动器 " + launcherUpdate + " 可下载" : "启动器没有可用更新";
+                    var larpStatus = larp.Result == null ? "暂时无法检查 Larp" :
+                        runtimeUpdate ? "Larp " + latestRuntime.Tag + " 可更新" :
+                        runtimeVersion == null ? "Larp " + latestRuntime.Tag + " 可安装" : "Larp 没有可用更新";
+                    updateCheckStatus = launcherStatus + " · " + larpStatus;
+                }
+            }
+            finally { checkingUpdates = false; checkedUpdates = true; }
+            if (runtimeVersion == null && statusTone == "neutral") SetIdleStatus();
+            PublishState();
         }
 
         private void RefreshState()
@@ -320,7 +379,7 @@ namespace Gta6LaptopLauncher
             try
             {
                 runtime = Launcher.FindRuntime(stateDirectory);
-                runtimeVersion = Launcher.RuntimeVersion(runtime);
+                runtimeVersion = Launcher.RuntimeVersion(runtime, stateDirectory);
                 neuralReady = NeuralRendering.IsPresent(neuralRuntime);
                 CheckPath();
                 SetIdleStatus();
@@ -342,7 +401,7 @@ namespace Gta6LaptopLauncher
         private void SetIdleStatus()
         {
             if (busy) return;
-            status = pathError ?? (runtimeVersion == null ? "首次使用需安装 Larp " + LarpVersions.Catalog.Latest.Tag + "。" :
+            status = pathError ?? (runtimeVersion == null ? "首次使用需安装 Larp " + latestRuntime.Tag + "。" :
                 "Larp " + runtimeVersion.Tag + " 已就绪");
             if (pathError == null && runtime != null && preferences.NeuralRendering) status += " · DLSS 5 实验模式";
             statusTone = pathError != null ? "error" : runtime == null ? "neutral" : "ready";
@@ -355,16 +414,17 @@ namespace Gta6LaptopLauncher
             PublishState();
         }
 
-        private async Task Install(string zip, bool launch = false)
+        private async Task Install(string zip, bool launch = false, LarpVersion target = null)
         {
             if (GameIsRunning())
             {
                 SetStatus("退出游戏后即可安装 Larp 组件。", "error");
                 return;
             }
+            target = target ?? latestRuntime;
             var installed = await RunInstallation(zip != null ? "import" : launch ? "launch" : "larp",
-                "正在准备 Larp 运行组件…", "Larp", "Larp " + LarpVersions.Catalog.Latest.Tag + " 已就绪。",
-                (progress, cancellation) => Task.Run(() => Launcher.InstallRuntime(zip, stateDirectory, progress, cancellation)));
+                "正在准备 Larp 运行组件…", "Larp", "Larp " + target.Tag + " 已就绪。",
+                (progress, cancellation) => Task.Run(() => Launcher.InstallRuntime(zip, stateDirectory, progress, cancellation, target)));
             if (installed && launch && runtime != null && pathError == null) await Play();
         }
 
@@ -605,7 +665,7 @@ namespace Gta6LaptopLauncher
             {
                 if (neural && !NeuralRendering.IsPresent(selectedRuntime))
                     throw new InvalidOperationException("DLSS 5 实验组件不完整。请在「设置 → 运行组件」重新检查并修复。");
-                if (Launcher.GameIssue(game) != null || !Launcher.IsRuntime(selectedRuntime))
+                if (Launcher.GameIssue(game) != null || Launcher.RuntimeVersion(selectedRuntime, stateDirectory) == null)
                     throw new InvalidOperationException("游戏或 Larp 文件已变化，请重新检查目录。");
                 if (neural) await Task.Run(() => NeuralRendering.Prepare(selectedRuntime, stateDirectory));
                 if (GameIsRunning()) throw new InvalidOperationException("已有 Larp 正在运行，请先从该游戏退出。");

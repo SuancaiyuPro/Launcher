@@ -311,6 +311,7 @@ namespace Gta6LaptopLauncher
             {
                 pageReady = true;
                 PublishState();
+                await CheckUpdates();
                 return;
             }
             if (!pageReady) return;
@@ -330,8 +331,14 @@ namespace Gta6LaptopLauncher
                 statusTone,
                 busy,
                 needsRuntime = runtime == null,
-                runtimeUpdate = runtimeVersion != null && runtimeVersion != LarpVersions.Catalog.Latest,
-                latestRuntime = LarpVersions.Catalog.Latest.Tag,
+                runtimeUpdate,
+                latestRuntime = latestRuntime.Tag,
+                runtimeUpdatePrompt = checkedUpdates && runtimeUpdate && !dismissedRuntimeUpdate && !busy && !storageBusy ?
+                    new { current = runtimeVersion.Tag, latest = latestRuntime.Tag } : null,
+                launcherUpdate,
+                launcherUpdatePrompt = !dismissedLauncherUpdate && !busy && !storageBusy ? launcherUpdate : null,
+                checkingUpdates,
+                updateCheckStatus,
 #if CHANNEL_RELEASE
                 releaseEdition = true,
                 canLaunch = !busy && pathError == null,

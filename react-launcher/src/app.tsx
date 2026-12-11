@@ -39,6 +39,11 @@ type State = {
   busy: boolean;
   needsRuntime: boolean;
   runtimeUpdate: boolean;
+  runtimeUpdatePrompt: { current: string; latest: string } | null;
+  launcherUpdate: string | null;
+  launcherUpdatePrompt: string | null;
+  checkingUpdates: boolean;
+  updateCheckStatus: string | null;
   latestRuntime: string;
   releaseEdition: boolean;
   canLaunch: boolean;
@@ -79,7 +84,8 @@ type Command = {
     | 'release' | 'import' | 'download' | 'launch' | 'exit' | 'answer-exit' | 'focus-game'
     | 'backup-folder' | 'backup-limit' | 'restore-backup' | 'neural-folder' | 'neural-download' | 'neural-library'
     | 'custom-video' | 'input-mode' | 'key-menu' | 'key-binding' | 'keyboard-driving'
-    | 'install-cancel' | 'install-retry' | 'storage' | 'clean-old-pipelines';
+    | 'install-cancel' | 'install-retry' | 'storage' | 'clean-old-pipelines' | 'dismiss-runtime-update'
+    | 'check-updates' | 'dismiss-launcher-update' | 'open-launcher-update';
   Value?: string;
   Checked?: boolean;
   Video?: Video;
@@ -126,6 +132,9 @@ function Launcher() {
   const [backupOpen, setBackupOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
+  const canShowUpdate = !settings && !backupOpen && !videoOpen && !keysOpen && !state?.confirmExit;
+  const update = canShowUpdate ? state?.runtimeUpdatePrompt : null;
+  const launcherUpdate = canShowUpdate && !update ? state?.launcherUpdatePrompt : null;
 
   useEffect(() => {
     const receive = (event: MessageEvent<State>) => {
@@ -140,7 +149,7 @@ function Launcher() {
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if (!state || !event.ctrlKey || event.altKey || event.metaKey || state.confirmExit || backupOpen || videoOpen || keysOpen) return;
+      if (!state || !event.ctrlKey || event.altKey || event.metaKey || state.confirmExit || update || launcherUpdate || backupOpen || videoOpen || keysOpen) return;
       if (event.key === ',') {
         event.preventDefault();
         if (!event.repeat) setSettings(open => !open);
@@ -152,7 +161,7 @@ function Launcher() {
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [settings, backupOpen, videoOpen, keysOpen, state?.busy, state?.confirmExit, !!state]);
+  }, [settings, backupOpen, videoOpen, keysOpen, state?.busy, state?.confirmExit, update, launcherUpdate, !!state]);
 
   const dark = state?.dark ?? true;
   const commitPath = (value: string) => {
@@ -261,6 +270,18 @@ function Launcher() {
       {state && keysOpen && <KeyBindingsDialog state={state} close={() => setKeysOpen(false)} />}
       {state && videoOpen && <VideoDialog state={state} close={() => setVideoOpen(false)} />}
       {state && backupOpen && <BackupsDialog state={state} close={() => setBackupOpen(false)} />}
+      {update && <GlassAlert open title={`Larp ${update.latest} 可更新`}
+        message={`当前版本为 ${update.current}。暂不更新时可以继续启动，之后也能在设置里更新。新版本首次运行可能重新编译着色器。`}
+        actions={[
+          { key: 'later', label: '暂不更新', role: 'cancel', onSelect: () => send('dismiss-runtime-update') },
+          { key: 'update', label: '立即更新', role: 'default', onSelect: () => send('download') },
+        ]} />}
+      {launcherUpdate && <GlassAlert open title={`启动器 ${launcherUpdate} 已发布`}
+        message="可以打开 GitHub 发布页下载新版启动器。"
+        actions={[
+          { key: 'later', label: '稍后提醒', role: 'cancel', onSelect: () => send('dismiss-launcher-update') },
+          { key: 'release', label: '查看发布页', role: 'default', onSelect: () => send('open-launcher-update') },
+        ]} />}
       <GlassAlert open={!!state?.confirmExit} title="游戏仍在运行"
         message="游戏在 5 秒内没有退出。强制结束可能丢失尚未保存的进度。"
         actions={[
@@ -573,6 +594,14 @@ function SettingsDialog({ state, open, onOpenChange, openKeys }: { state: State;
         ))}
       </GroupBox>
       <GroupBox className="settings-section" title="运行组件" radius={18} padding={0}>
+        <div className="runtime-tools">
+          <GlassButton variant="gray" icon={<Icon name="download" />} disabled={state.checkingUpdates}
+            onClick={() => send('check-updates')}>{state.checkingUpdates ? '正在检测更新…' : '检测更新'}</GlassButton>
+          {state.launcherUpdate && <GlassButton variant="gray" icon={<Icon name="external" />}
+            onClick={() => send('open-launcher-update')}>查看启动器 {state.launcherUpdate}</GlassButton>}
+        </div>
+        {state.updateCheckStatus && <Text as="p" className="runtime-feedback" variant="footnote"
+          tone="secondary" role="status">{state.updateCheckStatus}</Text>}
         <div className="runtime-tools">
           <GlassButton variant="gray" icon={<Icon name="download" />} disabled={state.busy || !(state.needsRuntime || state.runtimeUpdate)}
             onClick={() => send('download')}>{state.needsRuntime ? '下载 Larp 组件' : state.runtimeUpdate ? '更新 Larp ' + state.latestRuntime : 'Larp 已就绪'}</GlassButton>

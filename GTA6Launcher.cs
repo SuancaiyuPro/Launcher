@@ -24,7 +24,6 @@ namespace Gta6LaptopLauncher
     internal static class Launcher
     {
         internal const string DefaultGame = "";
-        internal static string ArchiveName { get { return LarpVersions.Catalog.Latest.FileName; } }
         internal static readonly string State = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GTA6-4060-Launcher");
         internal static readonly string PortableRunner = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LarpRuntime");
         internal static readonly string InstalledRunner = Path.Combine(State, "LarpRuntime");
@@ -108,14 +107,27 @@ namespace Gta6LaptopLauncher
             return RuntimeVersion(root) != null;
         }
 
-        internal static LarpVersion RuntimeVersion(string root)
+        private static string RuntimeRunner(string root)
         {
             if (String.IsNullOrEmpty(root)) return null;
             var runner = Path.Combine(root, @"bin\larp.exe");
             if (!File.Exists(runner) || !File.Exists(Path.Combine(root, @"bin\D3D12\D3D12Core.dll")) ||
                 !File.Exists(Path.Combine(root, @"bin\dlss\nvngx_dlss.dll")) ||
                 !Directory.Exists(Path.Combine(root, @"bin\shader-replace"))) return null;
+            return runner;
+        }
+
+        internal static LarpVersion RuntimeVersion(string root, string state = null)
+        {
+            var runner = RuntimeRunner(root);
+            if (runner == null) return null;
             var hash = Sha256(runner);
+            if (state != null && String.Equals(Path.GetDirectoryName(Path.GetFullPath(root)), Path.GetFullPath(state),
+                StringComparison.OrdinalIgnoreCase))
+            {
+                var installed = LarpVersions.ReadInstalled(root);
+                if (installed != null && hash.Equals(installed.RunnerSha, StringComparison.OrdinalIgnoreCase)) return installed;
+            }
             return LarpVersions.Catalog.Versions.FirstOrDefault(version =>
                 hash.Equals(version.RunnerSha, StringComparison.OrdinalIgnoreCase));
         }
@@ -123,18 +135,15 @@ namespace Gta6LaptopLauncher
         internal static string FindRuntime(string state = null, LarpVersion version = null)
         {
             state = state ?? State;
-            var catalog = LarpVersions.Catalog;
-            var versions = version == null ? new[] { catalog.Latest }.Concat(catalog.Versions).Distinct() : new[] { version };
-            var candidates = new[] { PortableRunner, Path.Combine(state, "LarpRuntime") }
-                .Select(path => new { Path = path, Version = RuntimeVersion(path) }).ToArray();
-            foreach (var item in versions)
-            {
-                var installed = Path.Combine(state, item.FolderName);
-                if (RuntimeVersion(installed) == item) return installed;
-                var legacy = candidates.FirstOrDefault(candidate => candidate.Version == item);
-                if (legacy != null) return legacy.Path;
-            }
-            return null;
+            var managed = version != null ? new[] { Path.Combine(state, version.FolderName) } :
+                Directory.Exists(state) ? Directory.GetDirectories(state, "LarpRuntime-v*").Where(path =>
+                    LarpVersions.IsStableTag(Path.GetFileName(path).Substring("LarpRuntime-".Length))) :
+                    Enumerable.Empty<string>();
+            return managed.Concat(new[] { PortableRunner, Path.Combine(state, "LarpRuntime") })
+                .Select(path => new { Path = path, Version = RuntimeVersion(path, state) })
+                .Where(candidate => candidate.Version != null && (version == null || candidate.Version == version))
+                .OrderByDescending(candidate => candidate.Version.Number)
+                .Select(candidate => candidate.Path).FirstOrDefault();
         }
 
         internal static string FindStreamline(string runtime)
@@ -164,13 +173,17 @@ namespace Gta6LaptopLauncher
                 var unpacked = Path.Combine(stage, "unpacked");
                 ZipFile.ExtractToDirectory(archive, unpacked);
                 cancellation.ThrowIfCancellationRequested();
-                var runtime = new[] { unpacked }.Concat(Directory.GetDirectories(unpacked)).FirstOrDefault(path => RuntimeVersion(path) == version);
-                if (runtime == null)
+                var runner = new[] { unpacked }.Concat(Directory.GetDirectories(unpacked)).Select(RuntimeRunner)
+                    .FirstOrDefault(path => path != null && (version.RunnerSha == null ||
+                        Sha256(path).Equals(version.RunnerSha, StringComparison.OrdinalIgnoreCase)));
+                if (runner == null)
                     throw new InvalidDataException("压缩包缺少完整的 Larp Windows NVIDIA 运行组件。");
 
+                var runtimeBin = Path.GetDirectoryName(runner);
+                var runtime = Path.GetDirectoryName(runtimeBin);
+                var runnerSha = version.RunnerSha ?? Sha256(runner);
                 var payload = Path.Combine(stage, "runtime");
                 var payloadBin = Directory.CreateDirectory(Path.Combine(payload, "bin")).FullName;
-                var runtimeBin = Path.Combine(runtime, "bin");
                 foreach (var name in new[] { "D3D12", "dlss", "fsr", "shader-replace", "streamline" })
                 {
                     var from = Path.Combine(runtimeBin, name);
@@ -184,7 +197,10 @@ namespace Gta6LaptopLauncher
                 if (File.Exists(Path.Combine(runtime, "BUILD.txt")))
                     File.Copy(Path.Combine(runtime, "BUILD.txt"), Path.Combine(payload, "BUILD.txt"));
                 ComponentDownloads.Report(progress, "正在验证并安装 Larp 运行组件…");
-                if (RuntimeVersion(payload) != version) throw new InvalidDataException("运行组件安装校验未通过。");
+                var installedRunner = RuntimeRunner(payload);
+                if (installedRunner == null || !Sha256(installedRunner).Equals(runnerSha, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("运行组件安装校验未通过。");
+                if (version.RunnerSha == null) LarpVersions.WriteInstalled(payload, version, runnerSha);
                 cancellation.ThrowIfCancellationRequested();
 
                 string backup = null;

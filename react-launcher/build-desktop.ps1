@@ -1,4 +1,4 @@
-param([switch]$Check, [switch]$Channel, [string]$BuildDirectory)
+param([switch]$Check, [switch]$Channel, [string]$BuildDirectory, [string]$ReleaseTag)
 
 $ErrorActionPreference = 'Stop'
 $work = Split-Path -Parent $PSScriptRoot
@@ -47,10 +47,14 @@ $settings = @(
 foreach ($file in @('index.html', 'app.js', 'app.css', 'coastal-night.png', 'licenses.txt')) {
     $settings += "/resource:$dist\$file,LauncherWeb.$file"
 }
+$buildMetadata = Join-Path $stage 'launcher-build.json'
+$metadata = @{ releaseTag = $ReleaseTag; builtAt = [DateTimeOffset]::UtcNow.ToString('o') } | ConvertTo-Json -Compress
+[IO.File]::WriteAllText($buildMetadata, $metadata)
+$settings += "/resource:$buildMetadata,Launcher.Build.json"
 if ($Channel) {
     $settings += '/define:CHANNEL_RELEASE'
 }
-$sources = @('GTA6Launcher.cs', 'LarpVersions.cs', 'LauncherData.cs', 'PortableStorage.cs', 'ComponentDownloads.cs', 'LauncherPreferences.cs', 'VideoOptions.cs', 'KeyboardBindings.cs', 'SaveBackups.cs', 'NeuralRendering.cs', 'StreamlineRuntime.cs', 'GameExit.cs',
+$sources = @('GTA6Launcher.cs', 'LarpVersions.cs', 'GitHubRelease.cs', 'LauncherUpdates.cs', 'LauncherData.cs', 'PortableStorage.cs', 'ComponentDownloads.cs', 'LauncherPreferences.cs', 'VideoOptions.cs', 'KeyboardBindings.cs', 'SaveBackups.cs', 'NeuralRendering.cs', 'StreamlineRuntime.cs', 'GameExit.cs',
     'LauncherSession.cs', 'LauncherWebHost.cs') | ForEach-Object { Join-Path $work $_ }
 $exe = if ($BuildDirectory) { 'Xbox-Compatibility-Launcher.exe' } else { 'GTA6-4060-Launcher.exe' }
 & $compiler @settings /target:winexe "/out:$stage\$exe" @sources

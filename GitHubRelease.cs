@@ -1,0 +1,45 @@
+using System;
+using System.Net;
+using System.Net.Http;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace Gta6LaptopLauncher
+{
+    internal sealed class GitHubRelease
+    {
+        public string tag_name { get; set; }
+        public string published_at { get; set; }
+        public bool draft { get; set; }
+        public bool prerelease { get; set; }
+        public GitHubAsset[] assets { get; set; }
+
+        internal static async Task<GitHubRelease> TryGetLatest(string repo)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1024 * 1024 })
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Xbox-Compatibility-Launcher");
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+                try
+                {
+                    var json = await client.GetStringAsync("https://api.github.com/repos/" + repo + "/releases/latest").ConfigureAwait(false);
+                    return new JavaScriptSerializer().Deserialize<GitHubRelease>(json);
+                }
+                catch (HttpRequestException) { return null; }
+                catch (OperationCanceledException) { return null; }
+                catch (ArgumentException) { return null; }
+                catch (InvalidOperationException) { return null; }
+            }
+        }
+    }
+
+    internal sealed class GitHubAsset
+    {
+        public string name { get; set; }
+        public string state { get; set; }
+        public long size { get; set; }
+        public string digest { get; set; }
+        public string browser_download_url { get; set; }
+    }
+}

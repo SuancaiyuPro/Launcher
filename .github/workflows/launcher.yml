@@ -35,8 +35,11 @@ jobs:
             pnpm run build
           } finally { Pop-Location }
           ./react-launcher/restore-desktop.ps1 -BuildDirectory .build
-          ./react-launcher/build-desktop.ps1 -BuildDirectory .build -Channel -Check
+          $version = (Get-Content larp-versions.json -Raw | ConvertFrom-Json).stable
+          $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } elseif ($env:GITHUB_REF -eq 'refs/heads/main') { "larp-$version" } else { '' }
+          ./react-launcher/build-desktop.ps1 -BuildDirectory .build -Channel -Check -ReleaseTag $releaseTag
           & ./.build/LauncherCheck.exe --check-preferences .build
+          & ./.build/LauncherCheck.exe --check-larp-update .build
           $archive = ./scripts/Get-PinnedLarp.ps1
           & ./.build/LauncherCheck.exe --check-larp-archive $archive .build/test-state
           if ($LASTEXITCODE) { throw 'Larp installation smoke test failed.' }
@@ -44,7 +47,6 @@ jobs:
           Copy-Item .build/Xbox-Compatibility-Launcher.exe .build/release/Xbox-Compatibility-Launcher.exe
           $hash = (Get-FileHash .build/release/Xbox-Compatibility-Launcher.exe).Hash.ToLowerInvariant()
           "$hash  Xbox-Compatibility-Launcher.exe" | Set-Content .build/release/SHA256SUMS.txt
-          $version = (Get-Content larp-versions.json -Raw | ConvertFrom-Json).stable
           "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
